@@ -1,0 +1,5 @@
+firebase-admin
+numpy
+pyserial
+ultralytics
+# OpenCV comes with the Jetson system image

@@ -179,6 +179,16 @@ Real footage of the drone flying at the KMIT basketball court. Select a picture 
 
 **[See every part with photos →](hardware/README.md)**
 
+### Onboard code
+
+| Code | Runs on |
+| --- | --- |
+| [Camera detection](hardware/jetson/camera_detection.py) | Jetson Nano |
+| [Metal detection](hardware/jetson/metal_detection.py) | Jetson Nano |
+| [ADS1115 reader](hardware/metal-detector/ads1115_reader/ads1115_reader.ino) | Arduino Uno |
+
+Setup and known gaps: [Jetson guide](hardware/jetson/README.md).
+
 ## Detection model
 
 | | |
@@ -259,7 +269,7 @@ TerraVigil/
 ├── backend/      API, sensor fusion, reports, demo mission
 ├── telemetry/    Firebase bridge, time matching, GPS logger
 ├── inference/    YOLO weights and runner
-├── hardware/     Part photos and hardware notes
+├── hardware/     Jetson scripts, Arduino sketch, part photos
 ├── docs/         Screenshots, videos, developer notes
 └── start_terravigil.py
 ```
@@ -282,7 +292,8 @@ The file that does not load, `test_capture_pipeline.py`, expects an older versio
 - Testing used printed pictures on a flat court, not soil, vegetation or buried objects.
 - The camera cannot see buried mines.
 - A camera score between 0.60 and 0.70 passes the first fusion filter but is still not confirmed.
-- The onboard camera and metal detector scripts are not included in this repository.
+- The recovered Arduino sketch and Jetson metal script do not match each other ([details](hardware/jetson/README.md#known-gaps)).
+- The ground station counts "metal removed" records as metal detections.
 - No cost comparison has been measured.
 
 ## Future work

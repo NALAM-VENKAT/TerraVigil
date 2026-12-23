@@ -37,5 +37,5 @@ Parts used on the drone and in the metal detector builds. A 433 MHz 3DR telemetr
 
 ## Code
 
-- [Camera (Jetson Nano)](camera/README.md)
+- [Jetson Nano scripts](jetson/README.md)
 - [Metal detector](metal-detector/README.md)

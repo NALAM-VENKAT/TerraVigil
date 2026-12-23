@@ -1,0 +1,17 @@
+[Unit]
+Description=TerraVigil Automatic Detection
+After=multi-user.target
+
+[Service]
+Type=simple
+User=YOUR_USERNAME
+
+WorkingDirectory=/YOUR/PROJECT/PATH
+
+ExecStart=/usr/bin/python3 /YOUR/PROJECT/PATH/start_terravigil.py
+
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
