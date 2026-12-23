@@ -15,13 +15,19 @@ A drone carries a camera and a metal detector over an area. TerraVigil collects 
 > TerraVigil is a student research prototype. It does not certify that any ground is safe or clear. Map points show where the **drone** was, not the surveyed position of an object.
 
 > [!NOTE]
-> Every screenshot below shows the **simulated** basketball court demo: positions, times and readings were generated for a classroom demonstration. It is not a recorded flight.
+> Every dashboard screenshot below shows the **simulated** basketball court demo: positions, times and readings were generated for a classroom demonstration. It is not a recorded flight.
 
 ![Live console showing the simulated court survey](docs/screenshots/live-console.png)
 
-## Flight test
+## Flight tests
 
-<p align="center"><img src="docs/media/flight.gif" alt="The TerraVigil drone in flight" width="640"></p>
+Real footage of the TerraVigil drone flying at the KMIT basketball court. Select a picture to watch the video.
+
+| 27 November 2026 | 28 November 2026 |
+| :---: | :---: |
+| [![Watch the 27 November flight](docs/media/flight-test-2026-11-27.jpg)](docs/media/flight-test-2026-11-27.mp4) | [![Watch the 28 November flight](docs/media/flight-test-2026-11-28.jpg)](docs/media/flight-test-2026-11-28.mp4) |
+
+<p align="center"><img src="docs/media/flight.gif" alt="Clip from the 28 November flight" width="640"></p>
 
 ## Hardware
 
