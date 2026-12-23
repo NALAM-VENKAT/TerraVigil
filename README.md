@@ -19,6 +19,7 @@
 <a href="#how-the-dual-check-works">Dual check</a> ·
 <a href="#detection-results">Results</a> ·
 <a href="#the-dashboard">Dashboard</a> ·
+<a href="#generated-reports">Reports</a> ·
 <a href="#flight-tests">Flights</a> ·
 <a href="#hardware">Hardware</a> ·
 <a href="#quick-start">Quick start</a> ·
@@ -133,7 +134,25 @@ What this shows, and what it does not:
 | Reports | PDF and CSV editions of a mission |
 | Field copilot | Questions about a mission, using Gemini (needs your own API key) |
 
-Sample outputs: [observation report](Court-Observations.pdf) · [photo register](Court-Photo-Register.pdf)
+## Generated reports
+
+After a mission, the dashboard turns the records into documents that can be handed to someone else. Each is saved as a numbered **edition**: a frozen copy of the data at that moment, so later changes do not alter an old report.
+
+| Output | What is inside |
+| --- | --- |
+| **[Observation report (PDF)](Court-Observations.pdf)** | One page: mission time, counts by sensor, and a table of every event with time, coordinates, camera score and metal reading |
+| **[Photo register (PDF)](Court-Photo-Register.pdf)** | Seven pages: one linked photograph each, with its event details and how the photo was matched |
+| **[Evidence data (CSV)](backend/court-demo/reports/editions/7/report.csv)** | The full records, including content hashes and the stated limitations |
+
+| Observation report | Photo register |
+| :---: | :---: |
+| <a href="Court-Observations.pdf"><img src="docs/screenshots/report-obs-1.jpg" width="420" alt="First page of the observation report"></a> | <a href="Court-Photo-Register.pdf"><img src="docs/screenshots/report-photo-1.jpg" width="420" alt="First page of the photo register"></a> |
+
+- **Factual by default:** these samples were generated without AI.
+- **Optional AI summary:** with your own Gemini API key, a report can include a written summary with citations to the mission records.
+- **Honest labelling:** the samples come from the simulated court mission and say *synthetic data, not a clearance certificate*.
+
+To make one, open **Reports** in the dashboard, choose the edition content, then select **Generate report**.
 
 ## Flight tests
 
