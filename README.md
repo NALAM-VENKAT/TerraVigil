@@ -19,6 +19,18 @@ A drone carries a camera and a metal detector over an area. TerraVigil collects 
 
 ![Live console showing the simulated court survey](docs/screenshots/live-console.png)
 
+## Flight test
+
+<p align="center"><img src="docs/media/flight.gif" alt="The TerraVigil drone in flight" width="640"></p>
+
+## Hardware
+
+| Jetson Nano on board | Search coil | Airframe |
+| --- | --- | --- |
+| ![Jetson Nano](hardware/photos/jetson-nano.jpg) | ![Search coil](hardware/photos/search-coil.jpg) | ![Airframe](hardware/photos/airframe.jpg) |
+
+[All parts with photos](hardware/README.md)
+
 ## How it works
 
 ```mermaid
