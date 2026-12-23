@@ -29,11 +29,17 @@ Real footage of the TerraVigil drone flying at the KMIT basketball court. Select
 
 <p align="center"><img src="docs/media/flight.gif" alt="Clip from the 28 November flight" width="640"></p>
 
-## How detection was tested
+## Project status
 
-The flights and the detection tests were done separately. Because of time limits, no detections were recorded during flight. For the detection tests, the drone was held at a set height over practice targets while the onboard sensors read them.
+The project has ended at prototype stage.
 
-The court map in the dashboard screenshots is a **simulation**: its positions, times and readings were generated for demonstration and are not the results of those tests. Recording detections with GPS during a real flight is the next step.
+| Part | Where it ended |
+| --- | --- |
+| Drone | Flown (see the videos above) |
+| Camera detection | Tested with the drone held at a set height over practice targets, not in flight |
+| Metal detection | Done with a small short-range module (about 1 to 2 cm). The larger search coil detector was not finished |
+| Ground station and dashboard | Built. The court map shown here is a **simulation** |
+| Not done | Detections with GPS recorded during flight. There are no photos of the targets on the basketball court |
 
 ## Hardware
 
@@ -49,7 +55,7 @@ The court map in the dashboard screenshots is a **simulation**: its positions, t
 flowchart LR
   subgraph Drone
     C[Camera] --> J[Jetson Nano<br/>YOLOv8]
-    M[Search coil] --> A[ADS1115 + Arduino Uno]
+    M[Metal detector] --> A[Microcontroller]
     P[Pixhawk]
   end
   J -- detections --> F[(Firebase)]
