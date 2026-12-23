@@ -196,7 +196,7 @@ Setup and known gaps: [Jetson guide](hardware/jetson/README.md).
 | Architecture | YOLOv8n (Ultralytics) |
 | Weights | [`inference/weights/best.pt`](inference/weights/best.pt), about 6 MB |
 | Classes | 13, including `land_mines` (ID 12), vehicles, people and weapons |
-| Validation reported in our [paper draft](paper.md) | `land_mines` AP@0.5 0.956 · all classes mAP@0.5 0.672 |
+| Validation reported in our [paper](paper/TerraVigil-paper.pdf) | `land_mines` AP@0.5 0.956 · all classes mAP@0.5 0.672 |
 
 The validation figures come from training and were not re-measured here. They do not describe performance in the field. Details: [inference guide](inference/README.md).
 
@@ -304,12 +304,16 @@ The file that does not load, `test_capture_pipeline.py`, expects an older versio
 - A thermal camera for conditions where normal cameras struggle
 - A published parts price list
 
+## Research paper
+
+Read [our paper (PDF)](paper/TerraVigil-paper.pdf), or see the [paper folder](paper) for its source and submission checklist.
+
 ## References
 
 - Heuschmid et al. (2025), research on drone thermal imaging for landmine detection, our base paper. DOI [10.1109/ACCESS.2025.3572196](https://doi.org/10.1109/ACCESS.2025.3572196)
 - Landmine Monitor, casualty reporting
 - [Ultralytics YOLO](https://github.com/ultralytics/ultralytics)
-- More references in [paper.bib](paper.bib)
+- More references in [paper/paper.bib](paper/paper.bib)
 
 ## Team
 
