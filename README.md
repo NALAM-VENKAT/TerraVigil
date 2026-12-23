@@ -196,9 +196,11 @@ Setup and known gaps: [Jetson guide](hardware/jetson/README.md).
 | Architecture | YOLOv8n (Ultralytics) |
 | Weights | [`inference/weights/best.pt`](inference/weights/best.pt), about 6 MB |
 | Classes | 13, including `land_mines` (ID 12), vehicles, people and weapons |
+| Training | 100 epochs, 640 px images, batch 64, starting from `yolov8n.pt` |
+| Stored validation results (all classes) | precision 0.827 · recall 0.622 |
 | Validation reported in our [paper](paper/TerraVigil-paper.pdf) | `land_mines` AP@0.5 0.956 · all classes mAP@0.5 0.672 |
 
-The validation figures come from training and were not re-measured here. They do not describe performance in the field. Details: [inference guide](inference/README.md).
+The validation figures come from training and were not re-measured here. They do not describe performance in the field. Details: [model description](inference/MODEL.md) · [inference guide](inference/README.md).
 
 ## Quick start
 
