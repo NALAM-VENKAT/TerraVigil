@@ -65,25 +65,7 @@ The countries that carry this burden often cannot afford specialised survey equi
 
 ## System architecture
 
-```mermaid
-flowchart LR
-  subgraph AIR["On the drone"]
-    CAM["Pi Camera Module 2"] --> JET["Jetson Nano<br/>YOLOv8n"]
-    MD["Metal detector"] --> MCU["Microcontroller"]
-    PIX["Pixhawk + GPS"]
-  end
-  JET -- "detections" --> FB[("Firebase<br/>Realtime Database")]
-  MCU -- "metal_detections" --> FB
-  PIX -- "3DR radio / MAVLink" --> MP["Mission Planner"]
-  MP --> CSV[("Telemetry CSV")]
-  subgraph GROUND["On the laptop"]
-    FB --> BR["Python bridge<br/>matches by time"]
-    CSV --> BR
-    BR --> API["Node.js API<br/>fusion + storage"]
-    API --> UI["React dashboard"]
-    API --> REP["PDF / CSV reports"]
-  end
-```
+<p align="center"><img src="docs/architecture.svg" alt="System architecture" width="100%"></p>
 
 This is the designed flow. See [what was built](#what-was-built) for how far each part got.
 
@@ -95,13 +77,7 @@ This is the designed flow. See [what was built](#what-was-built) for how far eac
 
 ## How the dual check works
 
-```mermaid
-flowchart TD
-  C["Camera reading"] --> Q{"Metal reading within<br/>5 seconds and 5 metres?"}
-  Q -- "Yes, and camera score is 0.70 or more" --> OK["CONFIRMED"]
-  Q -- "No" --> U["UNCONFIRMED<br/>kept for review"]
-  M["Metal reading alone"] --> R["Unresolved metal<br/>kept for review"]
-```
+<p align="center"><img src="docs/dual-check.svg" alt="How the dual check works" width="100%"></p>
 
 | Map symbol | Meaning |
 | --- | --- |

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-label="Dual check: camera and metal must agree before a record is confirmed" font-family="Segoe UI,Inter,Arial,sans-serif">
+<rect width="1200" height="380" rx="16" fill="#0f1412"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#addcbb"/></marker></defs>
+<rect x="40" y="50" width="230" height="80" rx="10" fill="#18211d" stroke="#7fe3f5" stroke-width="1.5"/><text x="155.0" y="86.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Camera reading</text><text x="155.0" y="108.0" fill="#93a89c" font-size="13" text-anchor="middle">what it looks like</text>
+<rect x="40" y="220" width="230" height="80" rx="10" fill="#18211d" stroke="#ffb45e" stroke-width="1.5"/><text x="155.0" y="256.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Metal reading</text><text x="155.0" y="278.0" fill="#93a89c" font-size="13" text-anchor="middle">is there metal</text>
+<rect x="410" y="125" width="330" height="100" rx="10" fill="#18211d" stroke="#addcbb" stroke-width="1.5"/><text x="575.0" y="171.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Do both agree?</text><text x="575.0" y="193.0" fill="#93a89c" font-size="13" text-anchor="middle">within 5 s and 5 m, camera score 0.70+</text>
+<rect x="900" y="50" width="260" height="80" rx="10" fill="#2a1a33" stroke="#e59cff" stroke-width="1.5"/><text x="1030.0" y="86.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">CONFIRMED</text><text x="1030.0" y="108.0" fill="#93a89c" font-size="13" text-anchor="middle">both sensors agree</text>
+<rect x="900" y="220" width="260" height="80" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="1030.0" y="256.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">UNCONFIRMED</text><text x="1030.0" y="278.0" fill="#93a89c" font-size="13" text-anchor="middle">saved for human review</text>
+<path d="M270 90H340V155H408" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M270 260H340V195H408" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M740 155H820V90H898" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M740 195H820V260H898" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="812" y="115" fill="#e59cff" font-size="16" text-anchor="end">yes</text>
+<text x="812" y="245" fill="#93a89c" font-size="16" text-anchor="end">no</text>
+<text x="600" y="350" fill="#93a89c" font-size="16" text-anchor="middle">A reading from only one sensor is never thrown away.</text>
+</svg>

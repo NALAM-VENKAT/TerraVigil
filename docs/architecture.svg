@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="460" viewBox="0 0 1200 460" role="img" aria-label="System architecture: drone sensors to Firebase, matched with GPS on a laptop" font-family="Segoe UI,Inter,Arial,sans-serif">
+<rect width="1200" height="460" rx="16" fill="#0f1412"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#addcbb"/></marker></defs>
+<rect x="20" y="46" width="430" height="394" rx="14" fill="none" stroke="#2b3a32"/>
+<rect x="660" y="46" width="520" height="394" rx="14" fill="none" stroke="#2b3a32"/>
+<text x="235" y="32" fill="#93a89c" font-size="14" text-anchor="middle">ON THE DRONE</text>
+<text x="920" y="32" fill="#93a89c" font-size="14" text-anchor="middle">ON THE LAPTOP</text>
+<rect x="40" y="70" width="180" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="130.0" y="101.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Camera</text><text x="130.0" y="123.0" fill="#93a89c" font-size="13" text-anchor="middle">Pi Camera Module 2</text>
+<rect x="250" y="70" width="180" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="340.0" y="101.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Jetson Nano</text><text x="340.0" y="123.0" fill="#93a89c" font-size="13" text-anchor="middle">YOLOv8n</text>
+<rect x="40" y="200" width="180" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="130.0" y="231.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Metal detector</text><text x="130.0" y="253.0" fill="#93a89c" font-size="13" text-anchor="middle">short range / coil</text>
+<rect x="250" y="200" width="180" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="340.0" y="231.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Microcontroller</text><text x="340.0" y="253.0" fill="#93a89c" font-size="13" text-anchor="middle">sensor reading</text>
+<rect x="40" y="340" width="180" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="130.0" y="371.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Pixhawk + GPS</text><text x="130.0" y="393.0" fill="#93a89c" font-size="13" text-anchor="middle">drone position</text>
+<rect x="250" y="340" width="180" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="340.0" y="371.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Mission Planner</text><text x="340.0" y="393.0" fill="#93a89c" font-size="13" text-anchor="middle">telemetry log</text>
+<rect x="490" y="135" width="135" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="557.5" y="166.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Firebase</text><text x="557.5" y="188.0" fill="#93a89c" font-size="13" text-anchor="middle">readings</text>
+<rect x="490" y="340" width="135" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="557.5" y="371.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">CSV file</text><text x="557.5" y="393.0" fill="#93a89c" font-size="13" text-anchor="middle">positions</text>
+<rect x="690" y="205" width="190" height="80" rx="10" fill="#18211d" stroke="#addcbb" stroke-width="1.5"/><text x="785.0" y="241.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Python bridge</text><text x="785.0" y="263.0" fill="#93a89c" font-size="13" text-anchor="middle">matches by time</text>
+<rect x="940" y="205" width="215" height="80" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="1047.5" y="241.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Node.js API</text><text x="1047.5" y="263.0" fill="#93a89c" font-size="13" text-anchor="middle">dual check + storage</text>
+<rect x="690" y="340" width="190" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="785.0" y="371.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Waiting inbox</text><text x="785.0" y="393.0" fill="#93a89c" font-size="13" text-anchor="middle">no position yet</text>
+<rect x="940" y="85" width="215" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="1047.5" y="116.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">React dashboard</text><text x="1047.5" y="138.0" fill="#93a89c" font-size="13" text-anchor="middle">live map and evidence</text>
+<rect x="940" y="340" width="215" height="70" rx="10" fill="#18211d" stroke="#3d5247" stroke-width="1.5"/><text x="1047.5" y="371.0" fill="#eef4f0" font-size="17" font-weight="600" text-anchor="middle">Reports</text><text x="1047.5" y="393.0" fill="#93a89c" font-size="13" text-anchor="middle">PDF and CSV</text>
+<path d="M220 105H248" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M220 235H248" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M220 375H248" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M430 105H460V155H488" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M430 235H460V185H488" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M430 375H488" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M625 170H660V230H688" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M625 375H660V262H688" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M880 245H938" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M785 285V338" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M1047 205V157" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M1047 285V338" fill="none" stroke="#addcbb" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="455" y="95" fill="#7fe3f5" font-size="13" text-anchor="start">detections</text>
+<text x="455" y="258" fill="#ffb45e" font-size="13" text-anchor="start">metal</text>
+</svg>
