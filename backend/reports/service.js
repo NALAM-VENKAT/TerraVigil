@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DEPLOYMENT, isPractice } = require('../production-data');
+const { DEPLOYMENT, isPractice, isCourtReplay } = require('../production-data');
 const { createPdf } = require('./pdf');
 const { createCsv } = require('./csv');
 const { ReportError, canonicalJson, hash, hashBytes, validateSessionId, loadSnapshot, summarize,
@@ -19,7 +19,7 @@ const HASH_SEMANTICS = Object.freeze({
 
 const LIMITATIONS = [
   'This is a frozen record of mission data, not a clearance certificate, an authorization to enter, or proof that an area is safe.',
-  'Confirmation and risk are preserved from stored classifications; report generation does not validate sensor authenticity, recompute risk, or create a confirmation. Contradictory or missing source fields remain visible in the appendix.',
+  'Confirmation and risk are preserved from stored classifications; report generation does not validate sensor authenticity, recompute risk, or create a confirmation. Contradictory or missing source fields remain available in the evidence CSV.',
   'High, medium and low summary counts include only stored confirmed records. Unconfirmed visual and unresolved metal observations are counted separately. Unknown classification and unknown confirmed risk are reported separately.',
   'Counts describe source records. Records sharing an object or location are not deduplicated into a number of physical mines. Missing measurements, coverage and risk formula versions remain unknown.',
   'Firebase entries include matched and unmatched inbox records. Only matched entries appear as mapped observations. These are aircraft GPS positions at image capture time, not surveyed target coordinates. Matching time gaps and clock corrections remain in the source records.',
@@ -110,24 +110,28 @@ function createReportService({ getDB, ragService, dataDir } = {}) {
   }
 
   async function create(body) {
-    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['sessionId', 'includeAi'].includes(key))) {
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['sessionId', 'includeAi', 'allowFactualFallback'].includes(key))) {
       throw new ReportError('INVALID_REQUEST', 400, 'Expected {sessionId, includeAi?: boolean}. Filenames and source records cannot be supplied.');
     }
     const sessionId = validateSessionId(body.sessionId);
     if (body.includeAi !== undefined && typeof body.includeAi !== 'boolean') throw new ReportError('INVALID_REQUEST', 400, 'includeAi must be a boolean.');
+    if (body.allowFactualFallback !== undefined && typeof body.allowFactualFallback !== 'boolean') {
+      throw new ReportError('INVALID_REQUEST', 400, 'allowFactualFallback must be a boolean.');
+    }
     const db = await database();
     const snapshot = await loadSnapshot(db, sessionId);
     const sourceHash = hash(snapshot);
     const summary = summarize(snapshot);
     let narrative = null;
+    let narrativeError = null;
     let narrativeSources = [];
     if (body.includeAi) {
       try {
         if (typeof ragService?.prepare !== 'function' || typeof ragService?.ask !== 'function') {
           throw new ReportError('REPORT_AI_UNAVAILABLE', 503, 'The AI narrative service is not configured.');
         }
-        await ragService.prepare(sessionId);
-        const question = 'Summarize this mission\'s stored evidence for an audit report. Distinguish CONFIRMED records, UNCONFIRMED visual observations, and unresolved metal. Describe recorded GPS, model confidence, risk and missing evidence with source IDs. Do not interpret a risk label as confirmation, infer mission totals from a retrieved subset, or claim clearance. State sample/synthetic provenance when present.';
+        if (!ragService.autoPrepares) await ragService.prepare(sessionId);
+        const question = 'Summarize this mission\'s stored evidence for an audit report. Use at most 180 words. Where available, list three mutually exclusive counts from the summary: camera_only, camera_and_metal, and metal_only. The unconfirmed status total includes both camera-only and metal-only records. Never label that total as visual. Omit flight telemetry, track point counts and telemetry samples. Label simulated positions explicitly. Distinguish aircraft position from target location. Describe model confidence, risk and missing evidence with source IDs. Keep manually linked photos separate from event times. Do not infer photo capture times, Jetson origin, target positions or clearance. State synthetic provenance.';
         const result = await ragService.ask(question, sessionId);
         if (result?.mission_id !== sessionId || !Array.isArray(result.sources)) {
           throw new ReportError('REPORT_SOURCE_MISMATCH', 409, 'The AI narrative result does not identify this mission.');
@@ -147,7 +151,12 @@ function createReportService({ getDB, ragService, dataDir } = {}) {
       } catch (error) {
         const known = error instanceof ReportError || (typeof error?.code === 'string' && Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599);
         const message = known ? error.message : 'The AI narrative could not be generated. Check the configured RAG service and try again, or explicitly choose a factual report.';
-        throw new ReportError(known ? error.code : 'REPORT_AI_FAILED', known ? error.status : 502, message, message);
+        const recoverable = /^(GEMINI_|EMBEDDING_|RAG_TIMEOUT$|RAG_NOT_CONFIGURED$|REPORT_AI_)/.test(error?.code || '');
+        if (!body.allowFactualFallback || !recoverable) {
+          throw new ReportError(known ? error.code : 'REPORT_AI_FAILED', known ? error.status : 502, message, message);
+        }
+        narrativeError = 'Factual edition saved. ' + message;
+        narrativeSources = [];
       }
     }
 
@@ -155,15 +164,18 @@ function createReportService({ getDB, ragService, dataDir } = {}) {
     const allRecords = [...snapshot.missions, ...snapshot.detections, ...snapshot.observations, ...snapshot.telemetry, ...snapshot.inference_runs];
     const evidence = [...snapshot.detections, ...snapshot.observations];
     const synthetic = allRecords.some(isSynthetic);
+    const injectedCount = evidence.filter(row => row.source === 'demo_injection').length;
     const testMode = snapshot.missions.some(row => row.test_mode === true) || snapshot.firebase_events.some(row => row.test_record === true);
     const content = {
       schema: 'terravigil-report-v1',
       id: crypto.randomUUID(), reportNumber: edition, sessionId,
       siteName: String(snapshot.missions[0].location ?? snapshot.missions[0].siteName ?? snapshot.missions[0].site_name ?? sessionId),
       generatedAt: new Date().toISOString(), formulaVersion: formulaVersion(snapshot),
-      generationMode: body.includeAi ? 'rag' : 'factual', narrative, narrativeError: null,
+      generationMode: narrative ? 'rag' : 'factual', narrative, narrativeError,
       synthetic, testMode, sourceHash, summary, snapshot, hardware: DEPLOYMENT,
       recordCounts: {
+        cameraReadings: evidence.filter(row => row.device === 'camera').length,
+        cameraMetalFusion: evidence.filter(row => row.device === 'camera' && row.metal_detected === true && classification(row) === 'confirmed').length,
         unknownClassification: evidence.filter(row => classification(row) === 'unknown').length,
         confirmedRiskUnknown: evidence.filter(row => classification(row) === 'confirmed' && riskBand(row) === null).length,
         firebaseEvents: snapshot.firebase_events.length,
@@ -176,26 +188,32 @@ function createReportService({ getDB, ragService, dataDir } = {}) {
         imagePredictions: snapshot.inference_runs.reduce((sum, row) => sum + (Array.isArray(row.predictions) ? row.predictions.length : 0), 0),
         unlocalizedImagePredictions: snapshot.inference_runs.reduce((sum, row) => sum + (row.target_location_known !== true && Array.isArray(row.predictions) ? row.predictions.length : 0), 0)
       },
-      limitations: [...LIMITATIONS, ...(testMode ? ['FIREBASE IMAGE TEST: image fixtures and detection labels are synthetic; timestamps come from a recorded CSV. This checks software transport and matching, not model accuracy or a new survey.'] : []), ...(synthetic ? ['This report includes explicitly synthetic practice records. Their positions, sensor readings or telemetry must not be used as evidence of a real survey.'] : [])],
+      limitations: [...LIMITATIONS, ...(injectedCount ? [`The source mission contains ${injectedCount} legacy demo_injection observations. Their sensor values and classifications are simulated.`] : []), ...(testMode ? ['FIREBASE IMAGE TEST: image fixtures and detection labels are synthetic; timestamps come from a recorded CSV. This checks software transport and matching, not model accuracy or a new survey.'] : []), ...(synthetic ? ['This report includes explicitly synthetic practice records. Their positions, sensor readings or telemetry must not be used as evidence of a real survey.'] : [])],
       hashSemantics: HASH_SEMANTICS,
       narrativeSources,
       sources: factualSources(snapshot)
     };
+    const court = require('./court-summary').courtSummary(snapshot);
+    if (court) content.court = court;
     const contentJson = canonicalJson(content);
     const contentHash = hashBytes(contentJson);
     const [pdf, csv] = await Promise.all([createPdf(content, contentHash), Promise.resolve(createCsv(content, contentHash))]);
+    const photos = synthetic && sessionId === 'TV-COURT-DEMO'
+      ? await require('./photo-pdf').createPhotoPdf(content) : null;
     const item = {
+      ...(photos ? { photosHash: hashBytes(photos), photosDownloadUrl: `/api/reports/${content.id}/download?format=photos` } : {}),
       id: content.id, reportNumber: edition, sessionId, siteName: content.siteName, generatedAt: content.generatedAt,
       status: 'ready', formulaVersion: content.formulaVersion, sourceHash, contentHash,
       pdfHash: hashBytes(pdf), csvHash: hashBytes(csv),
       downloadUrl: `/api/reports/${content.id}/download?format=pdf`,
       csvDownloadUrl: `/api/reports/${content.id}/download?format=csv`,
-      summary, generationMode: content.generationMode, narrative, narrativeError: null,
-      hardware: content.hardware, sources: content.sources, narrativeSources, synthetic, testMode, recordCounts: content.recordCounts, hashSemantics: HASH_SEMANTICS,
+      summary, generationMode: content.generationMode, narrative, narrativeError, ...(court ? { court } : {}),
+      hardware: content.hardware, sources: content.sources, narrativeSources, synthetic, containsLegacyDemo: injectedCount > 0, testMode, recordCounts: content.recordCounts, hashSemantics: HASH_SEMANTICS,
       limitations: content.limitations
     };
     await Promise.all([
       writeDurable(path.join(folder, 'snapshot.json'), contentJson),
+      ...(photos ? [writeDurable(path.join(folder, 'photos.pdf'), photos)] : []),
       writeDurable(path.join(folder, 'report.pdf'), pdf),
       writeDurable(path.join(folder, 'report.csv'), csv)
     ]);
@@ -211,7 +229,7 @@ function createReportService({ getDB, ragService, dataDir } = {}) {
     const query = sessionId === undefined ? {} : { sessionId: validateSessionId(sessionId) };
     const db = await database();
     const reports = await db.collection('reports').find(query).toArray();
-    return reports.filter(report => report.status === 'ready' && !isPractice(report))
+    return reports.filter(report => report.status === 'ready' && (!isPractice(report) || isCourtReplay(report.sessionId)))
       .sort((a, b) => b.reportNumber - a.reportNumber).map(publicItem);
   }
 
@@ -219,30 +237,31 @@ function createReportService({ getDB, ragService, dataDir } = {}) {
     validateReportId(id);
     const db = await database();
     const report = await db.collection('reports').findOne({ _id: id });
-    if (!report || isPractice(report) || report.id !== id || report.status !== 'ready') throw new ReportError('REPORT_NOT_FOUND', 404, 'Report not found.');
+    if (!report || (isPractice(report) && !isCourtReplay(report.sessionId)) || report.id !== id || report.status !== 'ready') throw new ReportError('REPORT_NOT_FOUND', 404, 'Report not found.');
     return publicItem(report);
   }
 
   async function download(id, format = 'pdf') {
-    if (format !== 'pdf' && format !== 'csv') throw new ReportError('INVALID_REQUEST', 400, 'format must be pdf or csv.');
+    if (!['pdf', 'csv', 'photos'].includes(format)) throw new ReportError('INVALID_REQUEST', 400, 'format must be pdf, photos or csv.');
     const report = await get(id);
     if (!Number.isSafeInteger(report.reportNumber) || report.reportNumber < 1) throw new ReportError('REPORT_INTEGRITY_FAILED', 409, 'Report storage metadata is invalid.');
     // All path components and attachment names are server-owned. No stored or
     // client-supplied filename participates in filesystem lookup.
     const folder = path.join(editionsDir, String(report.reportNumber));
+    if (format === 'photos' && !report.photosHash) throw new ReportError('REPORT_NOT_FOUND', 404, 'Generate a new court edition for the photo PDF.');
     let bytes;
     try {
       const manifest = JSON.parse(await fs.readFile(path.join(folder, 'manifest.json'), 'utf8'));
       if (manifest.id !== id || manifest.sessionId !== report.sessionId || manifest.contentHash !== report.contentHash || manifest[`${format}Hash`] !== report[`${format}Hash`]) {
         throw new Error('Manifest mismatch');
       }
-      bytes = await fs.readFile(path.join(folder, `report.${format}`));
+      bytes = await fs.readFile(path.join(folder, format === 'photos' ? 'photos.pdf' : `report.${format}`));
       if (hashBytes(bytes) !== report[`${format}Hash`]) throw new Error('File hash mismatch');
     } catch {
       throw new ReportError('REPORT_INTEGRITY_FAILED', 409, 'The saved report is unavailable or failed its SHA256 integrity check. Create a new edition.');
     }
-    return { bytes, filename: `TerraVigil-report-${String(report.reportNumber).padStart(6, '0')}.${format}`, hash: report[`${format}Hash`],
-      contentType: format === 'pdf' ? 'application/pdf' : 'text/csv; charset=utf-8' };
+    return { bytes, filename: `TerraVigil-report-${String(report.reportNumber).padStart(6, '0')}.${format === 'photos' ? 'photos.pdf' : format}`, hash: report[`${format}Hash`],
+      contentType: format !== 'csv' ? 'application/pdf' : 'text/csv; charset=utf-8' };
   }
 
   return { create, list, get, download };

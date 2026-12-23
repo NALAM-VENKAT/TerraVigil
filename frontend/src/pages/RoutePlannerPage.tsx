@@ -1,6 +1,7 @@
+import court from '../config/courtReplay.json';
 import { config } from '../config';
-import React, { useState } from 'react';
-import { AlertTriangle, ArrowRight, Download, Route, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ArrowRight, Crosshair, Download, RefreshCw, Route, RotateCcw } from 'lucide-react';
 import { TacticalMap } from '../components/map/TacticalMap';
 import { Button } from '../components/ui/Button';
 import { KeyValueRow } from '../components/ui/KeyValueRow';
@@ -16,8 +17,34 @@ import { ServiceError } from '../services/errors';
 export const RoutePlannerPage: React.FC = () => {
   const activeSession = useSessionStore((s) => s.activeSession);
   // Remount planning state when the operator changes the session.
+  if (activeSession?.id === court.missionId) return <CourtRoutePreview />;
   return <RouteWorkspace key={activeSession?.id ?? 'none'} />;
 };
+function CourtRoutePreview() {
+  const { detections } = useDetections(court.missionId);
+  const { data: track = [] } = useTrack(court.missionId);
+  const [visible, setVisible] = useState(true);
+  return (
+    <div className="field-workspace">
+      <header className="field-page-header">
+        <div>
+          <p className="type-eyebrow">ROUTE PLANNER</p>
+          <h1>Basketball court route</h1>
+          <p className="field-page-subtitle">Simulated survey · Illustrative flight route · Ground safety unassessed</p>
+        </div>
+        <Button variant="secondary" size="sm" aria-pressed={visible} onClick={() => setVisible(!visible)}>
+          {visible ? 'Hide predefined route' : 'Show predefined route'}
+        </Button>
+      </header>
+      <div className="court-route-map">
+        <TacticalMap courtView title="Predefined court route" subtitle="Opening two passes and connecting turn"
+          detections={detections.filter(row => row.sessionId === court.missionId)}
+          courtRoute={visible ? track.slice(0, 70) : []} />
+      </div>
+    </div>
+  );
+}
+
 const RouteWorkspace: React.FC = () => {
   const activeSession = useSessionStore((s) => s.activeSession);
   const { detections: receivedDetections } = useDetections(activeSession?.id);
@@ -30,11 +57,29 @@ const RouteWorkspace: React.FC = () => {
     stream.latestTelemetry?.sessionId === activeSession?.id
       ? stream.latestTelemetry
       : (trackHistory.at(-1) ?? null);
-  const { calculateSafePath, isCalculating, result, error, reset } = useSafePath();
+  const { calculateSafePath, scheduleRecompute, isCalculating, result, error, reset } = useSafePath();
   const [start, setStart] = useState<Coordinate | null>(null);
   const [end, setEnd] = useState<Coordinate | null>(null);
   const [minStandoff, setMinStandoff] = useState('5');
   const [cautionWeight, setCautionWeight] = useState(60);
+  const [autoRecompute, setAutoRecompute] = useState(true);
+  // Signature of the evidence the current route was computed from. When new
+  // detections change it, an automatic pass refreshes the drawn route.
+  const evidenceSignature = useMemo(
+    () =>
+      detections
+        .map((d) => `${d.id}:${String(d.riskBand)}:${d.position.lat},${d.position.lon}`)
+        .sort()
+        .join('|'),
+    [detections],
+  );
+  const lastSolvedSignature = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoRecompute || result === undefined || lastSolvedSignature.current === null) return;
+    if (lastSolvedSignature.current === evidenceSignature) return;
+    lastSolvedSignature.current = evidenceSignature;
+    scheduleRecompute();
+  }, [autoRecompute, evidenceSignature, result, scheduleRecompute]);
   const validStandoff =
     minStandoff.trim() !== '' &&
     Number.isFinite(Number(minStandoff)) &&
@@ -63,6 +108,7 @@ const RouteWorkspace: React.FC = () => {
   const handleSolve = async (): Promise<void> => {
     if (!canSolve) return;
     try {
+      lastSolvedSignature.current = evidenceSignature;
       await calculateSafePath({
         sessionId: activeSession.id,
         start,
@@ -73,6 +119,19 @@ const RouteWorkspace: React.FC = () => {
     } catch {
       /* The mutation's error is rendered in the result panel. */
     }
+  };
+  // The drone's current position is a natural origin: the operator is standing
+  // at the aircraft. Only offered when a live fix is available.
+  const dronePosition: Coordinate | null =
+    latestTelemetry !== null &&
+    Number.isFinite(latestTelemetry.position.lat) &&
+    Number.isFinite(latestTelemetry.position.lon)
+      ? { lat: latestTelemetry.position.lat, lon: latestTelemetry.position.lon }
+      : null;
+  const useDroneAsOrigin = (): void => {
+    if (dronePosition === null) return;
+    reset();
+    setStart(dronePosition);
   };
   const exportRoute = (): void => {
     if (!result?.pathFound) return;
@@ -183,6 +242,16 @@ const RouteWorkspace: React.FC = () => {
               </div>
               <Button
                 size="sm"
+                variant="secondary"
+                className="mb-2 w-full"
+                icon={<Crosshair size={12} />}
+                disabled={isCalculating || dronePosition === null}
+                onClick={useDroneAsOrigin}
+              >
+                {dronePosition === null ? 'Drone position unavailable' : 'Use drone position as A'}
+              </Button>
+              <Button
+                size="sm"
                 variant="ghost"
                 icon={<RotateCcw size={12} />}
                 disabled={isCalculating || (start === null && end === null)}
@@ -267,6 +336,38 @@ const RouteWorkspace: React.FC = () => {
               >
                 {isCalculating ? 'Computing route…' : 'Compute route'}
               </Button>
+              {result !== undefined && (
+                <Button
+                  className="mt-2 w-full"
+                  size="sm"
+                  variant="secondary"
+                  disabled={!canSolve}
+                  icon={<RefreshCw size={12} />}
+                  onClick={() => {
+                    void handleSolve();
+                  }}
+                >
+                  Recompute with latest detections
+                </Button>
+              )}
+              <label className="mt-4 flex items-start gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={autoRecompute}
+                  disabled={unavailable}
+                  onChange={(e) => {
+                    setAutoRecompute(e.target.checked);
+                  }}
+                  className="mt-0.5"
+                />
+                <span>
+                  Auto-update the route as new detections arrive
+                  <span className="block text-muted">
+                    Recomputes automatically when the evidence changes. Turn off to keep the current
+                    route fixed.
+                  </span>
+                </span>
+              </label>
               {!activeSession && (
                 <p className="mt-3 text-warning">Select a scan session before computing a route.</p>
               )}

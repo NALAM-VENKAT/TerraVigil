@@ -1,8 +1,10 @@
 # TerraVigil 3.4
 
+**Connected court survey.** Follow [COURT_DEMO.md](../COURT_DEMO.md) for the static court map, Firebase connection, predefined route preview and reports. After setup, run `py -3.12 start_terravigil.py`.
+
 Firebase detection metadata → automatic capture timestamp lookup in Pixhawk telemetry CSV → coordinates and renamed evidence images on the dashboard map.
 
-Start with **START_HERE.md**. The entry point is Python:
+Start with [START_HERE.md](../START_HERE.md). The entry point is Python:
 
 ```text
 py -3.12 start_terravigil.py --setup

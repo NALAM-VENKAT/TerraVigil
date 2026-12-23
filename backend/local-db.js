@@ -32,13 +32,21 @@ function matches(row, query = {}) {
         throw new Error(`Unsupported local query operator: ${op}`);
       });
     }
-    return same(value, copy(expected));
+    return same(value, expected);
   });
 }
 
 function createLocalDb(filename) {
   const file = path.resolve(filename);
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  // Each collection is stored in its own sidecar file. A single-file store
+  // rewrites every collection on each write, so one large collection (the RAG
+  // embedding vectors) would make every unrelated write slow. The sidecar
+  // directory is derived from the main filename so existing callers are
+  // unchanged.
+  const sidecarDirectory = `${file}.collections`;
+  fs.mkdirSync(sidecarDirectory, { recursive: true });
+  const sidecarFile = (name) => path.join(sidecarDirectory, `${name}.json`);
   let state = { version: 1, collections: {}, indexes: {} };
   if (fs.existsSync(file)) {
     try {
@@ -48,6 +56,34 @@ function createLocalDb(filename) {
     } catch {
       throw new Error(`The local database is corrupt or invalid: ${file}. Restore a backup; it has not been overwritten.`);
     }
+  }
+  // Migrate any collection still held in the main file into its sidecar once.
+  for (const [name, records] of Object.entries(state.collections)) {
+    const target = sidecarFile(name);
+    if (fs.existsSync(target)) continue;
+    const temporary = `${target}.${process.pid}.${crypto.randomUUID()}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify(records));
+    renameWithRetry(temporary, target);
+  }
+  // Load every collection from its sidecar. The main file keeps only the
+  // schema version and index definitions.
+  for (const entry of fs.readdirSync(sidecarDirectory)) {
+    if (!entry.endsWith('.json')) continue;
+    const name = entry.slice(0, -'.json'.length);
+    if (!/^[a-z][a-z0-9_]{0,63}$/.test(name)) continue;
+    try {
+      const records = JSON.parse(fs.readFileSync(path.join(sidecarDirectory, entry), 'utf8'));
+      if (Array.isArray(records)) state.collections[name] = records;
+    } catch {
+      throw new Error(`The local database collection is corrupt or invalid: ${entry}. Restore a backup; it has not been overwritten.`);
+    }
+  }
+  // The main file always exists so a corrupt or missing store is detectable and
+  // never silently replaced. Collections live in the sidecar directory.
+  if (!fs.existsSync(file)) {
+    const temporary = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify({ version: 1, collections: {}, indexes: state.indexes || {} }));
+    renameWithRetry(temporary, file);
   }
   const rows = (data, name) => data.collections[name] || [];
   function checkUnique(data, name) {
@@ -63,19 +99,37 @@ function createLocalDb(filename) {
       }
     }
   }
+  // Windows can transiently refuse a rename while an indexer or antivirus holds
+  // the destination. Retry briefly before surfacing the failure.
+  function renameWithRetry(from, to) {
+    let lastError;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      try { fs.renameSync(from, to); return; }
+      catch (error) {
+        lastError = error;
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * (attempt + 1));
+      }
+    }
+    throw lastError;
+  }
   function mutate(name, operation) {
-    const next = copy(state);
-    next.collections[name] ||= [];
+    // Copy only the collection being changed. A full deep copy of the whole
+    // store would clone every other collection too — including the large
+    // rag_embeddings vectors — on every single write.
+    const next = { ...state, collections: { ...state.collections } };
+    next.collections[name] = copy(rows(state, name));
     const result = operation(next.collections[name], next);
     checkUnique(next, name);
-    const temporary = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
+    const target = sidecarFile(name);
+    const temporary = `${target}.${process.pid}.${crypto.randomUUID()}.tmp`;
     let fd;
     try {
       fd = fs.openSync(temporary, 'wx', 0o600);
-      fs.writeFileSync(fd, JSON.stringify(next));
+      fs.writeFileSync(fd, JSON.stringify(next.collections[name]));
       fs.fsyncSync(fd);
       fs.closeSync(fd); fd = undefined;
-      fs.renameSync(temporary, file);
+      renameWithRetry(temporary, target);
       state = next;
     } finally {
       if (fd !== undefined) fs.closeSync(fd);
@@ -87,7 +141,9 @@ function createLocalDb(filename) {
     if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(name)) throw new Error('Invalid collection name.');
     return {
       find(query = {}) {
-        let selected = copy(rows(state, name).filter(row => matches(row, query)));
+        // Filter first, then copy only the rows that survive. Copying before
+        // filtering would clone every row in the collection on each read.
+        let selected = rows(state, name).filter(row => matches(row, query));
         return {
           sort(spec = {}) {
             selected.sort((a, b) => {
@@ -138,6 +194,50 @@ function createLocalDb(filename) {
           return { acknowledged: true, matchedCount: inserted ? 0 : 1, modifiedCount: before === JSON.stringify(row) ? 0 : 1, upsertedCount: inserted ? 1 : 0, ...(inserted ? { upsertedId: row._id } : {}) };
         });
       },
+      /**
+       * Apply many $set updates and deletes in a single durable write. The local
+       * store rewrites the whole file per mutation, so a per-record loop over a
+       * large collection is quadratic; batching keeps a bulk pass linear.
+       */
+      async bulkWrite(operations) {
+        if (!Array.isArray(operations) || operations.length === 0) {
+          return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 0, deletedCount: 0 };
+        }
+        for (const operation of operations) {
+          const update = operation?.updateOne?.update;
+          if (operation?.deleteOne) continue;
+          if (!update || typeof update !== 'object') throw new Error('Unsupported local bulk operation.');
+          for (const key of Object.keys(update)) if (!['$set', '$unset', '$inc', '$setOnInsert'].includes(key)) throw new Error('Unsupported local update.');
+        }
+        return mutate(name, records => {
+          let matchedCount = 0, modifiedCount = 0, upsertedCount = 0, deletedCount = 0;
+          for (const operation of operations) {
+            if (operation.deleteOne) {
+              const index = records.findIndex(row => matches(row, operation.deleteOne.filter || {}));
+              if (index >= 0) { records.splice(index, 1); deletedCount += 1; }
+              continue;
+            }
+            const { filter = {}, update, upsert = false } = operation.updateOne;
+            let index = records.findIndex(row => matches(row, filter));
+            const inserted = index < 0;
+            if (inserted && !upsert) continue;
+            if (inserted) {
+              const base = Object.fromEntries(Object.entries(filter).filter(([key, value]) => !key.startsWith('$') && (value === null || typeof value !== 'object')));
+              records.push({ _id: crypto.randomUUID(), ...copy(base), ...copy(update.$setOnInsert || {}) });
+              index = records.length - 1;
+              upsertedCount += 1;
+            } else {
+              matchedCount += 1;
+            }
+            const row = records[index], before = JSON.stringify(row);
+            Object.assign(row, copy(update.$set || {}));
+            for (const key of Object.keys(update.$unset || {})) delete row[key];
+            for (const [key, amount] of Object.entries(update.$inc || {})) row[key] = (row[key] ?? 0) + amount;
+            if (before !== JSON.stringify(row)) modifiedCount += 1;
+          }
+          return { acknowledged: true, matchedCount, modifiedCount, upsertedCount, deletedCount };
+        });
+      },
       async replaceOne(query, replacement, options = {}) {
         return mutate(name, records => {
           const index = records.findIndex(row => matches(row, query));
@@ -165,12 +265,22 @@ function createLocalDb(filename) {
         const indexName = options.name || Object.keys(keys).join('_');
         const definition = { keys, ...copy(options), name: indexName };
         if ((state.indexes[name] || []).some(index => same(index, definition))) return indexName;
-        return mutate(name, (_records, data) => {
-          data.indexes[name] ||= [];
-          data.indexes[name] = data.indexes[name].filter(index => index.name !== indexName);
-          data.indexes[name].push(definition);
-          return indexName;
-        });
+        const nextIndexes = { ...state.indexes, [name]: [...(state.indexes[name] || []).filter(index => index.name !== indexName), definition] };
+        // Index definitions live in the main file, not a collection sidecar.
+        const temporary = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
+        let fd;
+        try {
+          fd = fs.openSync(temporary, 'wx', 0o600);
+          fs.writeFileSync(fd, JSON.stringify({ version: 1, collections: {}, indexes: nextIndexes }));
+          fs.fsyncSync(fd);
+          fs.closeSync(fd); fd = undefined;
+          renameWithRetry(temporary, file);
+          state = { ...state, indexes: nextIndexes };
+        } finally {
+          if (fd !== undefined) fs.closeSync(fd);
+          if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+        }
+        return indexName;
       }
     };
   }

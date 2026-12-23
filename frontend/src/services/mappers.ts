@@ -410,12 +410,14 @@ export function toReportItem(dto: ReportItemDto | null | undefined): ReportItem 
     formulaVersion: str(dto.formulaVersion) ?? 'unknown',
     contentHash: str(dto.contentHash) ?? '',
     ...(downloadUrl === null ? {} : { downloadUrl }),
+    ...(str(dto.photosDownloadUrl) ? { photosDownloadUrl: String(dto.photosDownloadUrl) } : {}),
     ...(csvDownloadUrl === null ? {} : { csvDownloadUrl }),
     ...(dto.generationMode === 'factual' || dto.generationMode === 'rag'
       ? { generationMode: dto.generationMode }
       : {}),
     narrative: str(dto.narrative),
     narrativeError: str(dto.narrativeError),
+    ...(dto.court && Array.isArray(dto.court.observations) ? { court: dto.court } : {}),
     synthetic: dto.synthetic === true,
     ...(dto.hardware ? { hardware: dto.hardware } : {}),
     ...(dto.recordCounts

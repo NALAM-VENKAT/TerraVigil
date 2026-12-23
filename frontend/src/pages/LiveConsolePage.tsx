@@ -1,4 +1,7 @@
 import { detectionClassLabel, detectionDeviceLabel, detectionLabel, sensorConfidenceLabel } from '../lib/classification';
+import { useQuery } from '@tanstack/react-query';
+import { bridgeApi } from '../services/bridge';
+import court from '../config/courtReplay.json';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, Radio, TriangleAlert } from 'lucide-react';
@@ -29,14 +32,21 @@ const FIX_LABEL: Record<string, string> = {
 export const LiveConsolePage: React.FC = () => {
   const navigate = useNavigate();
   const activeSession = useSessionStore((s) => s.activeSession);
+  const courtAvailable = useSessionStore(s => s.sessions.some(session => session.id === court.missionId));
   const { detections: receivedDetections, isError, refetch } = useDetections(activeSession?.id);
   const detections = receivedDetections.filter((d) => d.sessionId === activeSession?.id);
   const stream = useLiveTelemetry();
   const { data: recordedTrack = [], isError: trackError } = useTrack(activeSession?.id);
   const sessionTrack = stream.trackHistory.filter((point) => point.sessionId === activeSession?.id);
-  const trackHistory = sessionTrack.length > 0 ? sessionTrack : recordedTrack;
+  const isCourt = activeSession?.id === court.missionId;
+  const { data: bridge } = useQuery({ queryKey: ['bridge-status'], queryFn: bridgeApi.status, enabled: isCourt, refetchInterval: 3000 });
+  const courtSource = bridge?.court_sync === 'verified' ? 'Firebase snapshot verified'
+    : bridge?.court_sync === 'conflict' ? 'Local snapshot · Firebase copy differs'
+    : bridge?.court_sync === 'retrying' ? 'Local snapshot · retrying Firebase'
+    : 'Local snapshot';
+  const trackHistory = isCourt || !sessionTrack.length ? recordedTrack : sessionTrack;
   const t =
-    stream.latestTelemetry?.sessionId === activeSession?.id
+    !isCourt && stream.latestTelemetry?.sessionId === activeSession?.id
       ? stream.latestTelemetry
       : (trackHistory.at(-1) ?? null);
   const archived = activeSession?.state === 'ended' || activeSession?.state === 'aborted';
@@ -59,21 +69,21 @@ export const LiveConsolePage: React.FC = () => {
     <div className="field-workspace live-workspace">
       <header className="field-page-header">
         <div>
-          <p className="type-eyebrow">FIELD OPERATIONS / {archived ? 'RECORDED' : 'LIVE'}</p>
+          <p className="type-eyebrow">FIELD OPERATIONS / {isCourt ? 'COURT SURVEY' : archived ? 'RECORDED' : 'LIVE'}</p>
           <h1>
-            {archived ? 'Session console' : 'Live console'}
+            {isCourt ? 'Basketball court survey' : archived ? 'Session console' : 'Live console'}
             <span className="live-heading-status">
               <Radio size={13} />
               {archived
-                ? 'RECORDED SESSION'
+                ? (isCourt ? 'STATIC VIEW' : 'RECORDED SESSION')
                 : activeSession?.state === 'active'
                   ? 'SESSION ACTIVE'
                   : 'STANDBY'}
             </span>
           </h1>
           <p className="field-page-subtitle">
-            {activeSession?.siteName ?? 'Select a scan session to begin monitoring.'}{' '}
-            {activeSession && (
+            {isCourt ? `Simulated survey · ${courtSource}` : activeSession?.siteName ?? 'Select a scan session to begin monitoring.'}{' '}
+            {activeSession && !isCourt && (
               <span>
                 ·{' '}
                 {activeSession.flightMode === null
@@ -85,6 +95,11 @@ export const LiveConsolePage: React.FC = () => {
             )}
           </p>
         </div>
+        {courtAvailable && !isCourt && (
+          <Button variant="secondary" size="sm" onClick={() => navigate('/live?mission=' + court.missionId)}>
+            Open basketball court survey
+          </Button>
+        )}
         <Button
           variant="secondary"
           size="sm"
@@ -149,11 +164,12 @@ export const LiveConsolePage: React.FC = () => {
         <div className="live-map-wrap">
           <TacticalMap
             key={activeSession?.id ?? 'none'}
-            title="Spatial overview"
-            subtitle="Track & detection evidence"
+            courtView={isCourt}
+            title={isCourt ? 'Basketball court detections' : 'Spatial overview'}
+            subtitle={isCourt ? 'Survey track and sensor readings' : 'Track & detection evidence'}
             detections={detections}
             trackPoints={trackHistory}
-            currentDronePoint={t}
+            currentDronePoint={isCourt ? null : t}
             selectedDetectionId={selectedId}
             visualThreshold={config?.visualConfidenceThreshold ?? null}
             metalThreshold={config?.metalThresholdNorm ?? null}
@@ -164,7 +180,7 @@ export const LiveConsolePage: React.FC = () => {
           <div className="live-map-summary">
             <span>
               <i />
-              Track derived from GPS <strong>{fmtNum(coverage?.trackLengthM, 0, 'm')}</strong>
+              {isCourt ? 'Simulated track' : 'Track derived from GPS'} <strong>{fmtNum(coverage?.trackLengthM, 0, 'm')}</strong>
             </span>
             <span>
               Last fix <strong>{fmtTime(t?.tUtc)}</strong>
@@ -182,7 +198,7 @@ export const LiveConsolePage: React.FC = () => {
                 Detection feed <span>{detections.length}</span>
               </h2>
             </div>
-            <span className="evidence-count-note">{confirmed.length} confirmed</span>
+            <span className="evidence-count-note">{confirmed.length} {isCourt ? 'fused' : 'confirmed'}</span>
           </div>
           <div className="evidence-tabs">
             <button

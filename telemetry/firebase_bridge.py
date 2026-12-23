@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read Firebase and local telemetry; emit NDJSON to the local backend. Never writes Firebase."""
+"""Read sensor feeds and local telemetry. Optionally seed the dedicated court snapshot."""
 import argparse
 import hashlib
 import json
@@ -105,11 +105,22 @@ def run(args):
             return merged
     images = ImageCache(args.image_dir, app=app, allowed_hosts=args.image_hosts.split(','), bucket=args.storage_bucket)
     emitted, track_emitted, failures = {}, set(), 0
+    sync_court = app is not None and os.getenv('TERRAVIGIL_COURT_REPLAY') == 'true'
+    next_court_attempt = 0
     previous_snapshot_ids = None
     try:
         while True:
             started = time.monotonic()
             try:
+                if sync_court and started >= next_court_attempt:
+                    try:
+                        from court_survey import sync_snapshot
+                        result = sync_snapshot(db.reference('TerraVigil/tests/TV-COURT-DEMO', app=app))
+                        emit('court_sync', result=result)
+                        sync_court = False
+                    except Exception:
+                        emit('court_sync', result='retrying')
+                        next_court_attempt = started + 30
                 index.reload()
                 snapshot = data_reader()
                 if snapshot is None:
@@ -157,8 +168,15 @@ def run(args):
                                   'relative_altitude_m': numeric(raw.get('relative_altitude_m')),
                                   'ground_speed_ms': numeric(raw.get('ground_speed_m_s')),
                                   'heading_deg': numeric(raw.get('yaw_deg')),
+                                  'roll_deg': numeric(raw.get('roll_deg')),
+                                  'pitch_deg': numeric(raw.get('pitch_deg')),
                                   'battery_percent': numeric(raw.get('battery_remaining_percent')),
+                                  'battery_voltage_v': numeric(raw.get('battery_voltage_v')),
+                                  'flight_mode': (raw.get('flight_mode') or '').strip() or None,
+                                  'armed': str(raw.get('armed')).strip().lower() == 'true',
                                   'gps_fix_type': numeric(raw.get('gps_fix_type')),
+                                  'satellites': numeric(raw.get('satellites')),
+                                  'hdop': numeric(raw.get('hdop')),
                                   'synthetic': bool(args.fixture), 'source': 'pixhawk_csv'})
                     track_emitted.add(identity)
                 for start in range(0, len(track), 500):

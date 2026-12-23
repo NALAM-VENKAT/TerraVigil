@@ -135,7 +135,7 @@ function createRagService({ getDB, embed, chunk, generate, autoPrepare = false, 
     };
   }
 
-  return { documents, prepare, search, ask };
+  return { documents, prepare, search, ask, autoPrepares: autoPrepare };
 }
 
 module.exports = { createRagService, withDeadline };

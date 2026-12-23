@@ -12,7 +12,7 @@ export const CLASSIFICATION_GLYPH: Record<Classification, string> = {
 };
 
 export const CLASSIFICATION_LABEL: Record<Classification, string> = {
-  confirmed: 'Confirmed mine',
+  confirmed: 'Stored confirmation',
   unconfirmed_visual: 'Visual detection',
   unresolved_metal: 'Unresolved metal',
 };
@@ -23,15 +23,15 @@ export function detectionLabel(detection: Detection): string {
 
 /** Display the detector's class while making known landmine sensor records readable. */
 export function detectionClassLabel(detection: Detection): string {
+  if (detection.className === 'Practice target') return 'Practice target';
   if (detection.deviceType === 'camera' || detection.deviceType === 'metal') return 'Landmine';
   const className = detection.className?.trim();
-  if (className && /^(land[_ -]?mines?|landmine)$/i.test(className)) return 'Landmine';
   return className ?? detection.classId ?? 'Class not supplied';
 }
 
 /** Sensor modality as reported by Firebase; this is not the flight-control device. */
 export function detectionDeviceLabel(detection: Detection): string | null {
-  if (detection.deviceType === 'camera') return 'Camera';
+  if (detection.deviceType === 'camera') return detection.metalDetected ? 'Camera + metal' : 'Camera';
   if (detection.deviceType === 'metal') return 'Metal detector';
   return null;
 }

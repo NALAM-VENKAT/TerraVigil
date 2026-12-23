@@ -10,3 +10,7 @@ images/*
 !images/README.md
 .runtime/
 *.log
+_backups/
+
+# local app data and tool settings
+.claude/

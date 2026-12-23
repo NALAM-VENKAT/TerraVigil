@@ -604,7 +604,7 @@ describe('integrated services', () => {
     });
     expect((await api.getReports())[0]?.id).toBe('R-1');
     expect((await api.getReport('R-1'))?.downloadUrl).toBe('/api/reports/R-1/download?format=pdf');
-    expect(calls[0]?.body).toEqual({ sessionId: 'M1', includeAi: true });
+    expect(calls[0]?.body).toEqual({ sessionId: 'M1', includeAi: true, allowFactualFallback: true });
     serve({ 'GET /reports': { body: [{ ...report, narrativeSources: undefined }] } });
     expect((await api.getReports())[0]?.narrativeSources).toBeUndefined();
   });

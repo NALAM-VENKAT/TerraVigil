@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { isPractice } = require('../production-data');
+const { isPractice, isCourtReplay } = require('../production-data');
 
 class ReportError extends Error {
   constructor(code, status, message, narrativeError = null) {
@@ -97,7 +97,7 @@ async function loadSnapshot(db, sessionId) {
       throw new ReportError('REPORT_SOURCE_MISMATCH', 409, 'A source record does not belong to the requested mission. No report was created.');
     }
   }
-  if (entries.some(([, rows]) => rows.some(isPractice))) throw new ReportError('REPORT_PRACTICE_DATA', 409, 'This mission contains simulated records. Restart the updated app to remove practice data before generating a report.');
+  if (!isCourtReplay(sessionId) && entries.some(([, rows]) => rows.some(isPractice))) throw new ReportError('REPORT_PRACTICE_DATA', 409, 'This mission contains simulated records. Restart the updated app to remove practice data before generating a report.');
   return {
     schema: 'terravigil-report-source-v1',
     sessionId,

@@ -302,10 +302,10 @@ export class MissionApiService implements ApiContract {
       toReportItem(
         await request<ReportItemDto>('/reports', {
           method: 'POST',
-          body: { sessionId, includeAi },
+          body: { sessionId, includeAi, ...(includeAi ? { allowFactualFallback: true } : {}) },
           timeoutMs: includeAi
             ? config.preparationTimeoutMs + config.assistantTimeoutMs
-            : config.requestTimeoutMs,
+            : Math.max(config.requestTimeoutMs, config.preparationTimeoutMs),
         }),
       ),
       'report edition',

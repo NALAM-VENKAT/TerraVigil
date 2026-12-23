@@ -17,7 +17,7 @@ function createCsv(content, contentHash) {
   };
   add('report', content.id, {
     schema: content.schema, reportNumber: content.reportNumber, sessionId: content.sessionId,
-    siteName: content.siteName, generatedAt: content.generatedAt, generationMode: content.generationMode,
+    siteName: content.siteName, generatedAt: content.generatedAt, generationMode: content.generationMode, ...(content.narrativeError ? { narrativeError: content.narrativeError } : {}),
     hardware: content.hardware, synthetic: content.synthetic, testMode: content.testMode, sourceHash: content.sourceHash, contentHash, formulaVersion: content.formulaVersion,
     hashSemantics: content.hashSemantics, recordCounts: content.recordCounts, narrative: content.narrative, limitations: content.limitations
   });

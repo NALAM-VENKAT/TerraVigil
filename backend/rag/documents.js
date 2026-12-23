@@ -132,7 +132,7 @@ function projectEvidence(row, sourceType, index, missionId) {
     ['yolo_confidence', ['yolo_confidence', 'confidence']],
     ['metal_signal', ['metal_signal', 'metal_strength']]
   ]) {
-    const key = aliases.find(name => hasValue(row, name));
+    const key = aliases.find(name => hasValue(row, name) && row[name] !== null);
     if (key) {
       const value = numeric(row[key]);
       if (value === null || value < 0 || value > 1) issues.push(`invalid_${field}`);
@@ -157,7 +157,7 @@ function projectEvidence(row, sourceType, index, missionId) {
     facts.risk_level = category(row.risk_level);
     if (!facts.risk_level) issues.push('invalid_risk_level');
   }
-  for (const field of ['layer', 'height_profile_id', 'model_id', 'image_path', 'class_name', 'class_id', 'location_source', 'model_sha256', 'confirmation_source', 'inference_run_id']) {
+  for (const field of ['device', 'source', 'layer', 'height_profile_id', 'model_id', 'image_path', 'class_name', 'class_id', 'location_source', 'model_sha256', 'confirmation_source', 'inference_run_id']) {
     if (hasValue(row, field) && (typeof row[field] === 'string' || typeof row[field] === 'number')) {
       facts[field] = String(row[field]);
     }
@@ -172,7 +172,7 @@ function projectEvidence(row, sourceType, index, missionId) {
   }
 
   if (facts.status === 'CONFIRMED' && facts.metal_detected === false) issues.push('status_sensor_conflict');
-  if (facts.status === 'UNCONFIRMED' && facts.metal_detected === true) issues.push('status_sensor_conflict');
+  if (facts.status === 'UNCONFIRMED' && facts.metal_detected === true && facts.device !== 'metal' && facts.device !== 'metal_detector') issues.push('status_sensor_conflict');
   if (facts.status && !STATUS_LEVELS.includes(facts.status)) issues.push('unknown_status');
   if (facts.risk_level && !RISK_LEVELS.includes(facts.risk_level)) issues.push('unknown_risk_level');
 
@@ -227,12 +227,19 @@ function makeSummary(missionId, evidence, telemetry, missionDocuments, conflicts
     unknown: records.filter(r => !RISK_LEVELS.includes(r.facts.risk_level)).length
   };
   const validConfidence = records.map(r => r.facts.yolo_confidence).filter(Number.isFinite);
+  const positions = telemetry.map(record => record.facts).filter(row =>
+    Number.isFinite(row.latitude) && Number.isFinite(row.longitude) && (row.latitude !== 0 || row.longitude !== 0));
+  const examplePosition = positions[0];
   const eventTimes = telemetry.map(r => r.facts.event_time).filter(Boolean).sort();
   const highestRisk = RISK_LEVELS.slice().reverse().find(level => riskCounts[level.toLowerCase()] > 0) || null;
   const facts = {
     mission_id: missionId,
     synthetic: [...missionDocuments, ...evidence, ...telemetry].some(source => source.facts.synthetic === true),
     total_records: records.length,
+    camera_only: records.filter(r => r.facts.device === 'camera' && r.facts.metal_detected !== true).length,
+    camera_and_metal: records.filter(r => r.facts.device === 'camera' && r.facts.metal_detected === true && r.facts.status === 'CONFIRMED').length,
+    metal_only: records.filter(r => ['metal', 'metal_detector'].includes(r.facts.device) && r.facts.confirmation_source === 'metal_sensor_only').length,
+    legacy_demo_records: records.filter(r => r.facts.source === 'demo_injection').length,
     confirmed: statusCounts.confirmed,
     unconfirmed: statusCounts.unconfirmed,
     risk: riskCounts,
@@ -244,6 +251,11 @@ function makeSummary(missionId, evidence, telemetry, missionDocuments, conflicts
     max_yolo_confidence: validConfidence.length ? Math.max(...validConfidence) : null,
     metal_detection_count: records.filter(r => r.facts.metal_detected === true).length,
     telemetry_points: telemetry.length,
+    telemetry_points_with_coordinates: positions.length,
+    ...(examplePosition ? { example_aircraft_position: {
+      latitude: examplePosition.latitude, longitude: examplePosition.longitude,
+      timestamp: examplePosition.event_time ?? null, synthetic: examplePosition.synthetic === true
+    } } : {}),
     first_telemetry_timestamp: eventTimes[0] || null,
     last_telemetry_timestamp: eventTimes[eventTimes.length - 1] || null,
     mission_registry_records: missionDocuments.length,

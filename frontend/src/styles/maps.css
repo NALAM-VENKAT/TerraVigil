@@ -1347,3 +1347,100 @@
   display: block;
   color: rgb(var(--color-text-primary));
 }
+/* Compact fact grid inside the detection popup: label/value rows that stay
+   readable and never render a wall of empty "—" fields. */
+.map-popup-facts {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid rgb(var(--color-border));
+  border-radius: 5px;
+  background: rgb(var(--color-surface-sunken));
+  font-size: 10px;
+}
+.map-popup-facts > div {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+.map-popup-facts dt {
+  color: rgb(var(--color-text-muted));
+  font-family: 'IBM Plex Mono', monospace;
+}
+.map-popup-facts dd {
+  margin: 0;
+  color: rgb(var(--color-text-primary));
+  font-family: 'IBM Plex Mono', monospace;
+  overflow-wrap: anywhere;
+}
+
+/* The pulse lives inside the Leaflet icon. Leaflet owns the outer transform
+   so the marker stays anchored when its halo expands or the map moves. */
+.court-camera { --court-color: #90e5f4; }
+.court-metal { --court-color: #ffbd6e; }
+.court-fusion { --court-color: #eaa3ef; }
+.court-pin {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+}
+.court-glyph {
+  width: 21px;
+  height: 21px;
+  fill: var(--court-color);
+  stroke: #101820;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  overflow: visible;
+}
+.court-pin .court-glyph {
+  position: relative;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1.5px #080a0e);
+}
+.court-fusion-core { fill: #291e34; stroke: white; stroke-width: 1.3; }
+.court-pulse {
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1px solid var(--court-color);
+  box-shadow: 0 0 4px 1px var(--court-color);
+  animation: court-breathe 3.1s ease-in-out infinite;
+}
+.court-metal .court-pulse { animation-delay: -.85s; border-radius: 4px; }
+.court-pin.court-fusion .court-glyph > path, .court-legend .court-fusion > path {
+  fill: #28202e;
+  stroke: var(--court-color);
+  stroke-width: 2.1;
+  paint-order: normal;
+}
+.court-fusion .court-fusion-core { fill: var(--court-color); stroke: none; }
+.court-route-map { height: clamp(360px, 70vh, 780px); min-width: 0; }
+.court-route-map .leaflet-container { position: absolute; inset: 0; }
+.court-route-key { width: 22px; border-top: 2px dashed #9deeff; }
+.court-fusion .court-pulse { animation-delay: -1.65s; }
+@keyframes court-breathe {
+  0%, 100% { transform: scale(.65); opacity: .15; }
+  50% { transform: scale(1.28); opacity: .62; }
+}
+.court-pin:focus-visible { outline: 2px solid white; outline-offset: 2px; border-radius: 4px; }
+.map-legend.court-legend { font-size: 11px; color: rgb(var(--color-text-primary)); }
+.court-legend .court-glyph { display: block; width: 15px; height: 15px; }
+@media (prefers-reduced-motion: reduce) {
+  .court-pulse { animation: none; opacity: .28; }
+}
+
+.court-heat { pointer-events:none; border-radius:50%; background:radial-gradient(circle, rgba(var(--heat),.9), rgba(var(--heat),.48) 35%, rgba(var(--heat),0) 72%); }
+.heat-high { --heat:255,48,60; } .heat-medium { --heat:255,174,29; } .heat-low { --heat:64,211,148; }
+button.risk-band-row { width:100%; text-align:left; }
+button.risk-band-row[aria-pressed="true"] { outline:1px solid currentColor; outline-offset:-2px; }
+
+.court-popup-frame { margin: 0; }
+.court-popup-frame a { display: block; background: #0e1513; border-radius: 6px; overflow: hidden; }
+.court-popup-frame img { display: block; width: 100%; height: 132px; object-fit: contain; }
+.court-popup-frame figcaption { margin-top: 5px; font-size: 11px; line-height: 1.45; }

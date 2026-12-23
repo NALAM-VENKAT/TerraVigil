@@ -35,4 +35,4 @@ The PDF embeds the included DejaVu fonts for consistent rendering. Their redistr
 
 Run the report HTTP regressions with `node --test test/reports.test.cjs` from `backend`, and the full backend suite with `npm test`.
 
-Version 3.2 reports include declared Jetson Nano 4GB / ZD550 / Pixhawk hardware and Firebase total, matched, pending, invalid and removed counts. New reports reject simulated sources; old synthetic report editions are hidden. The PDF retains aircraft GPS provenance and the CSV freezes the same source data.
+Version 3.2 reports include declared Jetson Nano 4GB / ZD550 / Pixhawk hardware and Firebase total, matched, pending, invalid and removed counts. The live database rejects simulated sources. The separate court-demo database permits synthetic editions for TV-COURT-DEMO and labels them in the archive, PDF and CSV. The PDF retains aircraft GPS provenance and the CSV freezes the same source data.

@@ -1,10 +1,27 @@
+## Court mission reports and photos
+
+Extract the complete ZIP. On Windows, open PowerShell in the folder containing this file and run:
+
+```powershell
+py -3.12 start_terravigil.py --setup
+py -3.12 start_terravigil.py
+```
+
+Select **KMIT basketball court → Reports**. Edition 7 contains the one-page primary report and the seven-page secondary photo register. Both PDFs are also in the project root. Open a marker in **Live console** or a row in **Detections** to inspect its linked photo.
+
+For a Gemini narrative, set `GEMINI_API_KEY` in `backend/.env`, select a `GEMINI_MODEL` available to your project, restart the app, and run `npm --prefix backend run check:gemini` from the project root. Under **Reports → Edition content**, choose **Add AI narrative · RAG**, then **Generate report**. A successful AI edition includes its citations. If the provider or embedding model is unavailable, the app still saves both court PDFs and reports the reason.
+
+See [COURT_DEMO.md](COURT_DEMO.md) for Firebase setup and the photo association register.
+
 # TerraVigil 3.4 — Python startup
+
+**Connected court survey.** Follow [COURT_DEMO.md](COURT_DEMO.md) for the static court map, Firebase connection, predefined route preview and reports. After setup, run `py -3.12 start_terravigil.py`.
 
 ## First setup (Windows)
 
 1. Extract this ZIP completely into a new folder. Keep the previous version as a backup.
 2. Install Python 3.12 (Python 3.10, 3.11, and 3.12 are supported) and Node.js 22.12+ within version 22, or Node.js 24. Enable Python's **Add to PATH** option. Reopen your terminal after installation.
-3. Copy your existing private Firebase key to `backend/serviceAccountKey.json`. The updated ZIP does not redistribute private keys or your old `.env` file.
+3. For live Firebase mode, copy your existing private Firebase key to `backend/serviceAccountKey.json`. The updated ZIP does not redistribute private keys or your old `.env` file.
 4. In the folder containing `start_terravigil.py`, open Command Prompt and run:
 
 ```text
@@ -18,10 +35,10 @@ This creates `.venv` with the selected supported Python interpreter, installs th
 After setup, run only:
 
 ```text
-py -3.12 start_terravigil.py
+py -3.12 start_terravigil.py --mode live
 ```
 
-This starts the backend, serves the frontend, starts the Mission Planner telemetry listener and starts the Firebase matching loop. Keep the terminal open. In Mission Planner, forward MAVLink as outbound TCP to `127.0.0.1:5760`. Do not separately run the old logger or interactive lookup. If your logger is already running, use `py -3.12 start_terravigil.py --no-telemetry` instead.
+This starts the backend, serves the frontend, starts the Mission Planner telemetry listener and starts the Firebase matching loop. Keep the terminal open. In Mission Planner, forward MAVLink as outbound TCP to `127.0.0.1:5760`. Do not separately run the old logger or interactive lookup. If your logger is already running, use `py -3.12 start_terravigil.py --mode live --no-telemetry` instead.
 
 Defaults match your latest upload:
 
@@ -92,7 +109,7 @@ Use a fresh mission ID and CSV filename for each flight. If the camera includes 
 Run:
 
 ```text
-py -3.12 start_terravigil.py
+py -3.12 start_terravigil.py --mode live
 ```
 
 This starts the app **and** the telemetry logger. Do not also launch a second logger. In Mission Planner, connect to Pixhawk normally, then forward MAVLink as an outbound TCP/client connection to `127.0.0.1:5760` using its MAVLink/SerialOutput utility. The Python program is the listener. Menu labels depend on your Mission Planner version.
@@ -104,7 +121,7 @@ The logger records only fresh `GLOBAL_POSITION_INT` messages from the selected a
 If you already have a logger running against the same configured CSV:
 
 ```text
-py -3.12 start_terravigil.py --no-telemetry
+py -3.12 start_terravigil.py --mode live --no-telemetry
 ```
 
 If you need only the logger, after setup:

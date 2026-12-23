@@ -60,12 +60,25 @@ async function defaultCallModel(prompt, { config, signal } = {}) {
   try {
     const model = config.geminiModel.replace(/^models\//, '');
     const timeout = AbortSignal.timeout(config.generationTimeoutMs || 45000);
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const options = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiKey },
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 4096 } }),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout
-    });
+      signal: requestSignal
+    };
+    let response = await fetch(url, options);
+    const retryAfter = response.headers?.get('retry-after') ?? null;
+    const shortQuotaDelay = response.status === 429 && retryAfter !== null;
+    if ([502, 503, 504].includes(response.status) || shortQuotaDelay) {
+      const seconds = retryAfter === null ? 2 : Number(retryAfter);
+      if (Number.isFinite(seconds) && seconds >= 0 && seconds <= 5) {
+        await response.body?.cancel();
+        await require('node:timers/promises').setTimeout(seconds * 1000, undefined, { signal: requestSignal });
+        response = await fetch(url, options);
+      }
+    }
     if (!response.ok) throw { status: response.status };
     const result = await response.json();
     const text = (result.candidates?.[0]?.content?.parts || []).filter(part => typeof part.text === 'string' && !part.thought).map(part => part.text).join('\n');
@@ -88,6 +101,9 @@ function classifyProviderError(error) {
   }
   if (status === 404 || /model.*(not|unavailable)|not.?found/.test(reason)) {
     return new RagError('GEMINI_MODEL_UNAVAILABLE', 503, 'The configured Gemini model is unavailable.');
+  }
+  if (status === 503) {
+    return new RagError('GEMINI_UNAVAILABLE', 503, 'Gemini is temporarily unavailable. Retry later or select another available model in backend/.env.');
   }
   if (status === 429 || /quota|rate.?limit|resource.?exhaust/.test(reason)) {
     return new RagError('GEMINI_RATE_LIMITED', 429, 'Gemini rate limit or quota was reached.');

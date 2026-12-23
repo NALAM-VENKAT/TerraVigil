@@ -26,7 +26,7 @@ function parseNumber(env, name, fallback, { integer = false, min, max } = {}) {
 
 function parseModel(env) {
   const raw = env.GEMINI_MODEL;
-  if (raw === undefined || raw === null || String(raw).trim() === '') return 'gemini-2.5-flash';
+  if (raw === undefined || raw === null || String(raw).trim() === '') return 'gemini-3.5-flash';
   const value = String(raw).trim();
   if (value.length > 128 || /[\u0000-\u001f\u007f]/.test(value)) {
     throw new RagError('RAG_NOT_CONFIGURED', 503, 'Invalid GEMINI_MODEL setting.');

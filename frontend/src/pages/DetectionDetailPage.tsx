@@ -129,6 +129,7 @@ export const DetectionDetailPage: React.FC = () => {
   const suppliedImageUrl = frame === 'full' ? detection.fullFrameUrl : detection.thumbnailUrl;
   const imageUrl = suppliedImageUrl === failedImage ? null : suppliedImageUrl;
   const isInference = Boolean(detection.inferenceRunId);
+  const isCourt = detection.sessionId === 'TV-COURT-DEMO' && detection.locationSource === 'simulated_aircraft_position';
   const isFirebase = detection.locationSource === 'aircraft_gps_at_capture';
   return (
     <div className="ev-page">
@@ -198,9 +199,9 @@ export const DetectionDetailPage: React.FC = () => {
             <div className="ev-register-heading">
               <div>
                 <span className="ev-kicker">01 / Visual evidence</span>
-                <h2>{isInference ? 'Uploaded image' : 'Captured observation'}</h2>
+                <h2>{isCourt ? 'Linked court photograph' : isInference ? 'Uploaded image' : 'Captured observation'}</h2>
               </div>
-              <div className="ev-frame-toggle" aria-label="Image source">
+              {!isCourt && <div className="ev-frame-toggle" aria-label="Image source">
                 <button
                   aria-pressed={frame === 'thumbnail'}
                   onClick={() => {
@@ -217,7 +218,7 @@ export const DetectionDetailPage: React.FC = () => {
                 >
                   Full resolution
                 </button>
-              </div>
+              </div>}
             </div>
             <div className="ev-evidence-frame">
               {imageUrl ? (
@@ -228,7 +229,8 @@ export const DetectionDetailPage: React.FC = () => {
                       setFailedImage(imageUrl);
                     }}
                     alt={
-                      isInference
+                      isCourt ? (detection.deviceType === 'metal' ? 'Court surface reference photo' : 'Annotated printed practice target')
+                      : isInference
                         ? `Uploaded image for ${detection.className ?? detection.id}`
                         : `Captured ${frame === 'full' ? 'full-resolution' : 'radio thumbnail'} frame for ${detection.className ?? detection.id}`
                     }
@@ -247,7 +249,7 @@ export const DetectionDetailPage: React.FC = () => {
                 <div className="ev-image-unavailable">
                   <Camera size={34} strokeWidth={1.25} />
                   <h3>
-                    {isFirebase
+                    {isCourt ? (failedImage ? 'Photograph could not be loaded' : 'No photograph linked') : isFirebase
                       ? 'Camera image not available on this computer'
                       : isInference
                         ? 'Uploaded image unavailable'
@@ -256,7 +258,7 @@ export const DetectionDetailPage: React.FC = () => {
                           : 'No radio frame received'}
                   </h3>
                   <p>
-                    {frame === 'full'
+                    {isCourt ? 'The observation and its sensor readings are recorded below.' : frame === 'full'
                       ? `Full-resolution status: ${detection.fullFrameStatus ?? 'unreported'}.`
                       : `Thumbnail status: ${detection.thumbnailStatus ?? 'unreported'}.`}
                   </p>
@@ -281,7 +283,7 @@ export const DetectionDetailPage: React.FC = () => {
               )}
               <span className="ev-frame-label">
                 <Camera size={13} />
-                {isFirebase
+                {isCourt ? 'COURT REFERENCE PHOTO' : isFirebase
                   ? 'FIREBASE CAPTURE IMAGE'
                   : isInference
                     ? 'UPLOADED SOURCE IMAGE'
@@ -295,13 +297,18 @@ export const DetectionDetailPage: React.FC = () => {
                   target="_blank"
                   rel="noreferrer"
                   className="ev-frame-open"
-                  aria-label="Open captured image"
+                  aria-label={isCourt ? 'Open original photograph' : 'Open captured image'}
                 >
                   <ArrowUpRight size={17} />
                 </a>
               )}
             </div>
-            <div className="ev-overlay-control">
+            {isCourt ? (
+              <div className="ev-court-caption">
+                <strong>{detection.sourceId} · {detection.deviceType === 'metal' ? 'Surface context' : detection.classification === 'confirmed' ? 'Fused observation' : 'Visual observation'}</strong>
+                {detection.imageRef && <><span>{detection.imageRef}</span><span>Manually linked photo · Capture time unknown. Mission time and sensor values come from the simulated event.</span></>}
+              </div>
+            ) : <><div className="ev-overlay-control">
               <label htmlFor="cam-opacity">
                 <Layers size={16} />
                 Grad-CAM explanation
@@ -332,7 +339,7 @@ export const DetectionDetailPage: React.FC = () => {
               <span>
                 Full frame <strong>{detection.fullFrameStatus ?? 'Unreported'}</strong>
               </span>
-            </div>
+            </div></>}
           </section>
           <section className="ev-register">
             <div className="ev-register-heading">
@@ -510,7 +517,7 @@ export const DetectionDetailPage: React.FC = () => {
           </section>
           <Panel
             title={
-              detection.targetLocationKnown === false
+              isCourt ? 'Simulated aircraft position' : detection.targetLocationKnown === false
                 ? 'Image location (target not localized)'
                 : 'Position & uncertainty'
             }
@@ -526,7 +533,7 @@ export const DetectionDetailPage: React.FC = () => {
                 </strong>
               )}
               <p>
-                {detection.targetLocationKnown === false
+                {isCourt ? 'WGS84 position of the simulated aircraft at the event time. Ground target coordinates are unknown.' : detection.targetLocationKnown === false
                   ? 'These coordinates locate the source image. The target location and its uncertainty have not been measured.'
                   : detection.localizationUncertaintyM === null
                     ? 'Localization uncertainty was not reported.'

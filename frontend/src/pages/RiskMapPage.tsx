@@ -50,8 +50,15 @@ export const RiskMapPage: React.FC = () => {
         .map((record) => [`${record.sessionId}:${record.id}`, record]),
     ).values(),
   ];
-  const confirmed = detections.filter((record) => record.classification === 'confirmed');
-  const unconfirmed = detections.filter((record) => record.classification !== 'confirmed');
+  const court = activeSession?.id === 'TV-COURT-DEMO';
+  const [bandFilter, setBandFilter] = React.useState<string | null>(null);
+  const [heat, setHeat] = React.useState(true);
+  React.useEffect(() => setBandFilter(null), [activeSession?.id]);
+  const displayed = detections.map(row => court ? { ...row, riskBand:
+    row.classification === 'confirmed' ? 'high' as const :
+    row.classification === 'unresolved_metal' ? 'low' as const : 'medium' as const } : row);
+  const confirmed = displayed.filter((record) => record.classification === 'confirmed');
+  const unconfirmed = displayed.filter((record) => record.classification !== 'confirmed');
   const { data: statistics, isError: statisticsError } = useMissionStatistics(activeSession?.id);
   const missionBackend = config.dataMode === 'live' && config.backendStyle === 'missions';
   const stream = useLiveTelemetry();
@@ -66,9 +73,9 @@ export const RiskMapPage: React.FC = () => {
   const layers = useUIStore((s) => s.layers);
   const toggleLayer = useUIStore((s) => s.toggleLayer);
   const counts = {
-    high: detections.filter((d) => d.riskBand === 'high').length,
-    medium: detections.filter((d) => d.riskBand === 'medium').length,
-    low: detections.filter((d) => d.riskBand === 'low').length,
+    high: displayed.filter((d) => d.riskBand === 'high').length,
+    medium: displayed.filter((d) => d.riskBand === 'medium').length,
+    low: displayed.filter((d) => d.riskBand === 'low').length,
   };
   return (
     <div className="field-workspace">
@@ -181,10 +188,12 @@ export const RiskMapPage: React.FC = () => {
             key={activeSession?.id ?? 'none'}
             title="Detection distribution"
             subtitle="Select a marker to inspect evidence"
-            detections={detections}
+            courtView={court}
+            observationHeat={court && heat}
+            detections={displayed.filter(d => !bandFilter || d.riskBand === bandFilter)}
             selectedDetectionId={selectedId}
-            trackPoints={trackHistory}
-            currentDronePoint={latestTelemetry}
+            trackPoints={court && heat ? [] : trackHistory}
+            currentDronePoint={court && heat ? null : latestTelemetry}
             visualThreshold={activeSession?.config.visualConfidenceThreshold ?? null}
             metalThreshold={activeSession?.config.metalThresholdNorm ?? null}
             onSelectDetection={(d) => {
@@ -199,7 +208,9 @@ export const RiskMapPage: React.FC = () => {
               <h2>Evidence layers</h2>
             </div>
             <div className="map-sidebar-content">
-              {LAYERS.map((row) => (
+              {court && <label className="map-layer-row"><span>Observation heatmap</span>
+                <input type="checkbox" checked={heat} onChange={e => setHeat(e.target.checked)} /></label>}
+              {LAYERS.filter(row => !(court && heat && row.key === 'flightTrack')).map((row) => (
                 <label className="map-layer-row" key={row.key}>
                   <span aria-hidden>{row.glyph}</span>
                   <span>{row.label}</span>
@@ -217,9 +228,10 @@ export const RiskMapPage: React.FC = () => {
           <section className="map-sidebar-block">
             <div className="map-sidebar-title">
               <span>02</span>
-              <h2>Stored risk distribution</h2>
+              <h2>{court ? 'Simulated review priority' : 'Stored risk distribution'}</h2>
             </div>
             <div className="map-sidebar-content">
+              {court && <p>Red: both sensors. Amber: camera only. Green: metal only. Colors show review priority at each reading. Ground between readings is unassessed.</p>}
               {[
                 {
                   band: 'high',
@@ -237,10 +249,10 @@ export const RiskMapPage: React.FC = () => {
                   color: 'text-risk-low',
                 },
               ].map((item) => (
-                <div className={`risk-band-row ${item.color}`} key={item.band}>
+                <button type="button" aria-pressed={bandFilter === item.band} onClick={() => setBandFilter(bandFilter === item.band ? null : item.band)} className={`risk-band-row ${item.color}`} key={item.band}>
                   <i className={`map-dot ${item.band}`} />
                   <div>
-                    <strong>{item.name}</strong>
+                    <strong>{court ? item.band.toUpperCase() + ' priority' : item.name}</strong>
                     <p>
                       {confirmed.filter((record) => record.riskBand === item.band).length} confirmed
                       · {unconfirmed.filter((record) => record.riskBand === item.band).length}{' '}
@@ -250,7 +262,7 @@ export const RiskMapPage: React.FC = () => {
                   <span>
                     {riskPoints === undefined ? ABSENT : counts[item.band as keyof typeof counts]}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           </section>

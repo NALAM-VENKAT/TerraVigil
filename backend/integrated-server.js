@@ -15,7 +15,11 @@ const { createMissionApp } = require('./server');
 function createIntegratedApp({ getDB = connectDB, dataDir = dataDirectory(), ragOptions = {} } = {}) {
   const app = express();
   const api = express.Router();
-  const preparedDb = Promise.resolve().then(getDB).then(removePracticeData);
+  const preparedDb = Promise.resolve().then(getDB).then(async db => {
+    await removePracticeData(db);
+    if (process.env.TERRAVIGIL_COURT_REPLAY === 'true') await require('./load-court-survey').loadCourtSurvey(db);
+    return db;
+  });
   // Startup errors are returned by requests or startServer, never unhandled.
   preparedDb.catch(() => {});
   const readyDB = () => preparedDb;
@@ -43,6 +47,11 @@ function createIntegratedApp({ getDB = connectDB, dataDir = dataDirectory(), rag
   api.use(async (_req, res, next) => {
     try { await readyDB(); next(); }
     catch { res.status(503).json({ code: 'DATABASE_UNAVAILABLE', message: 'Database unavailable. Check the backend terminal and storage configuration.' }); }
+  });
+  api.get('/court-frames/:id.jpg', (req, res) => {
+    const file = require('./reports/court-frames').framePath(req.params.id);
+    if (!file) return res.sendStatus(404);
+    res.sendFile(file);
   });
   api.get('/health', (_req, res) => res.json({ status: 'ok', mode: 'integrated', database: process.env.TERRAVIGIL_DB || 'local', dataMode: 'live', hardware: DEPLOYMENT }));
   api.all('/sample-mission', (_req, res) => res.status(410).json({ code: 'PRACTICE_REMOVED', message: 'Practice missions have been removed. Use Firebase & telemetry for captured records.' }));

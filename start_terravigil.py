@@ -154,6 +154,10 @@ def build_environment(args):
     else:
         env['TERRAVIGIL_TEST_MODE'] = 'false'
     env['TELEMETRY_CSV_PATH'] = str(csv_path)
+    env['TERRAVIGIL_COURT_REPLAY'] = 'true' if args.mode in ('court', 'court-demo', 'live') else 'false'
+    if args.mode in ('court', 'court-demo'):
+        env.update(
+                   TERRAVIGIL_DB='local', TERRAVIGIL_DATA_DIR=str(ROOT / 'backend/court-demo'))
     if args.no_firebase:
         env['FIREBASE_ENABLED'] = 'false'
     if args.mode == 'test':
@@ -167,7 +171,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--setup', action='store_true', help='Install dependencies and rebuild frontend, then exit')
     parser.add_argument('--rebuild', action='store_true', help='Rebuild frontend before starting')
-    parser.add_argument('--mode', choices=['live', 'recorded', 'test'], default='live')
+    parser.add_argument('--mode', choices=['live', 'recorded', 'test', 'court', 'court-demo'], default='court')
     parser.add_argument('--csv', help='Telemetry CSV path (relative paths are relative to your current directory)')
     parser.add_argument('--mission', help='New live/recorded mission ID; test mode always uses an isolated ID')
     parser.add_argument('--port', type=int)
@@ -190,9 +194,9 @@ def main(argv=None):
     env = build_environment(args)
     if env.get('FIREBASE_ENABLED', 'true') != 'false':
         credential = setting_path('FIREBASE_SERVICE_ACCOUNT', 'backend/serviceAccountKey.json')
-        if not credential.is_file():
+        if not credential.is_file() and args.mode not in ('court', 'court-demo'):
             raise RuntimeError('Copy your existing Firebase serviceAccountKey.json into the backend folder, then run this command again.')
-    if args.mode != 'live' and not Path(env['TELEMETRY_CSV_PATH']).is_file():
+    if args.mode in ('test', 'recorded') and not Path(env['TELEMETRY_CSV_PATH']).is_file():
         raise RuntimeError('Recorded telemetry CSV not found. Supply --csv with its path.')
     # Fail before starting any child if another application owns this port.
     with socket.socket() as check:
@@ -202,6 +206,8 @@ def main(argv=None):
             raise RuntimeError(f'Port {args.port} is in use. Stop the other app or choose --port 3001.') from None
     children = []
     interrupted = False
+    telemetry_child = None
+    telemetry_warned = False
     def request_stop(_signum, _frame):
         nonlocal interrupted
         interrupted = True
@@ -210,12 +216,16 @@ def main(argv=None):
         backend = start_child([node, ROOT / 'backend/integrated-server.js'], 'app', env)
         children.append(backend)
         if args.mode == 'live' and not args.no_telemetry:
-            children.append(start_child([python_executable(), '-u', ROOT / 'telemetry/drone_metrics_forwarded.py'], 'telemetry', env))
+            telemetry_child = start_child([python_executable(), '-u', ROOT / 'telemetry/drone_metrics_forwarded.py'], 'telemetry', env)
+            children.append(telemetry_child)
         base = f'http://127.0.0.1:{args.port}'
         deadline = time.monotonic() + 35
         while not interrupted:
-            if any(child.poll() is not None for child in children):
-                raise RuntimeError('A service stopped during startup. See its message above.')
+            # Only the backend is required for the dashboard. The telemetry
+            # logger may wait on or lose the MAVLink connection; the dashboard
+            # (including the live CSV preview) stays open either way.
+            if backend.poll() is not None:
+                raise RuntimeError('The app backend stopped during startup. See its message above.')
             try:
                 if get_json(base + '/api/health').get('status') == 'ok':
                     break
@@ -227,9 +237,16 @@ def main(argv=None):
         if interrupted:
             return 0
         mission = env.get('FIREBASE_MISSION_ID', 'TV-LIVE-001')
-        print(f'\nDashboard: {base}/?mission={mission}\nConnections: {base}/connections\nFirebase branch: {env.get("FIREBASE_DETECTIONS_PATH", "detections")}\nCSV: {env["TELEMETRY_CSV_PATH"]}\nAutomatic timestamp matching is running; no lookup or y/n input is needed.\nPress Ctrl+C to stop all services.', flush=True)
+        show_court = args.mode in ('court', 'court-demo') or (args.mode == 'live' and args.no_telemetry and not args.mission)
+        if show_court:
+            mission = 'TV-COURT-DEMO'
+        dashboard = base + ('/live' if show_court else '/') + '?mission=' + mission
+        if show_court:
+            print(f'Simulated basketball court data: {dashboard}\nReports: {base}/reports?mission={mission}\nPress Ctrl+C to stop.', flush=True)
+        else:
+            print(f'\nDashboard: {base}/?mission={mission}\nConnections: {base}/connections\nLive CSV preview: {base}/live-preview\nFirebase branch: {env.get("FIREBASE_DETECTIONS_PATH", "detections")}\nCSV: {env["TELEMETRY_CSV_PATH"]}\nThe dashboard is ready. If telemetry is still connecting, that is fine — live values appear on the dashboard and the live preview as soon as the CSV updates.\nAutomatic timestamp matching is running; no lookup or y/n input is needed.\nPress Ctrl+C to stop all services.', flush=True)
         if not args.no_browser:
-            webbrowser.open(base + '/?mission=' + mission)
+            webbrowser.open(dashboard)
         if args.mode == 'test':
             print('REAL FIREBASE / TEST IMAGES: sending three marked test records to the isolated test branch.', flush=True)
             children.append(start_child([python_executable(), ROOT / 'send_firebase_test_images.py'], 'test', env))
@@ -237,8 +254,11 @@ def main(argv=None):
         while not interrupted:
             if backend.poll() is not None:
                 raise RuntimeError('Backend stopped unexpectedly.')
-            if args.mode == 'live' and len(children) > 1 and children[1].poll() is not None:
-                raise RuntimeError('Telemetry logger stopped. Check its message above.')
+            # The telemetry logger is not fatal: losing or never gaining the
+            # MAVLink connection keeps the dashboard available for review.
+            if telemetry_child is not None and not telemetry_warned and telemetry_child.poll() is not None:
+                telemetry_warned = True
+                print('Telemetry logger stopped; the dashboard stays open. Restart this command (or check the [telemetry] messages above) to resume CSV logging.', flush=True)
             if args.mode == 'test' and not sender_checked and children[-1].poll() is not None:
                 sender_checked = True
                 if children[-1].returncode:

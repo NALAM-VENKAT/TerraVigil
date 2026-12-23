@@ -5,7 +5,6 @@ import {
   LayerGroup,
   MapContainer,
   Marker,
-  Polygon,
   Polyline,
   Popup,
   Tooltip,
@@ -20,10 +19,12 @@ import { RiskBadge } from '../ui/RiskBadge';
 import { ClassificationBadge } from '../ui/ClassificationBadge';
 import { ConfidenceLedger } from '../ui/ConfidenceLedger';
 import { TOKENS } from '../../styles/tokens';
+import { courtGlyph, courtIcons, courtKind, courtSymbols, type CourtKind } from './courtSymbols';
+import court from '../../config/courtReplay.json';
 import { config } from '../../config';
 import { ScaleBar } from './GraticuleLayer';
-import { ABSENT, fmtNum, fmtUncertainty } from '../../lib/formatters';
-import { detectionClassLabel, detectionDeviceLabel, detectionLabel, sensorConfidenceLabel } from '../../lib/classification';
+import { ABSENT, fmtNum } from '../../lib/formatters';
+import { detectionClassLabel, detectionLabel, sensorConfidenceLabel } from '../../lib/classification';
 import { BasemapLayer, type BasemapMode } from './BasemapLayer';
 import '../../styles/maps.css';
 
@@ -33,7 +34,13 @@ const BASEMAP_LABELS = {
   grid: 'Coordinate grid',
 };
 
+const courtRing = court.boundary.map(([lat, lon]) => [lat!, lon!] as [number, number]);
+const courtOutline = [...courtRing, courtRing[0]!];
+
 interface TacticalMapProps {
+  courtView?: boolean;
+  observationHeat?: boolean;
+  courtRoute?: TrackPoint[];
   center?: [number, number];
   zoom?: number;
   detections?: Detection[];
@@ -84,6 +91,20 @@ function riskColor(band: Detection['riskBand']): string {
         ? TOKENS.risk.low
         : TOKENS.text.secondary;
 }
+/**
+ * Colour for a marker whose risk band was never assessed (Firebase sensor
+ * events store risk_level null). Distinct per sensor so the map stays readable
+ * and never implies a risk assessment that was not made: camera = cyan,
+ * metal = orange. Both are visible on satellite imagery and distinct from the
+ * red/yellow/green risk palette.
+ */
+function sensorColor(detection: Detection): string {
+  if (detection.riskBand !== null && detection.riskBand !== undefined)
+    return riskColor(detection.riskBand);
+  return detection.classification === 'unresolved_metal'
+    ? 'rgb(251, 146, 60)' // orange — metal
+    : 'rgb(56, 189, 248)'; // cyan — camera
+}
 function droneIcon(heading: number | null): L.DivIcon {
   if (heading !== null && !Number.isFinite(heading)) heading = null;
   const symbol =
@@ -109,14 +130,6 @@ function endpointIcon(label: 'A' | 'B'): L.DivIcon {
     html: `<span aria-label="Route ${label}">${label}</span>`,
   });
 }
-function imageLocationIcon(): L.DivIcon {
-  return L.divIcon({
-    className: 'image-context-marker',
-    iconSize: [36, 28],
-    iconAnchor: [18, 14],
-    html: '<span aria-label="Image location (target not localized)">IMG</span>',
-  });
-}
 const ClickCapture: React.FC<{ onPick: (position: Coordinate) => void }> = ({ onPick }) => {
   useMapEvents({
     click: (event) => {
@@ -132,8 +145,9 @@ const Viewport: React.FC<{
   hasTrack: boolean;
   hasEndpoints: boolean;
   routeSignature: string;
+  fitZoom?: number;
   selected?: Detection | undefined;
-}> = ({ coordinates, hasDetections, hasTrack, hasEndpoints, routeSignature, selected }) => {
+}> = ({ coordinates, hasDetections, hasTrack, hasEndpoints, routeSignature, fitZoom = 19, selected }) => {
   const map = useMap();
   const fitted = useRef(false);
   const fittedSources = useRef(0);
@@ -146,15 +160,15 @@ const Viewport: React.FC<{
     const routeArrived = routeSignature !== '' && routeSignature !== fittedRoute.current;
     if (coordinates.length > 0 && (!fitted.current || sourceArrived || routeArrived)) {
       map.fitBounds(L.latLngBounds(coordinates), {
-        padding: [60, 75],
-        maxZoom: 19,
+        padding: fitZoom > 19 ? [16, 22] : [60, 75],
+        maxZoom: fitZoom,
         animate: false,
       });
       fitted.current = true;
       fittedSources.current |= sources;
     }
     fittedRoute.current = routeSignature;
-  }, [map, coordinates, hasDetections, hasTrack, hasEndpoints, routeSignature]);
+  }, [map, coordinates, hasDetections, hasTrack, hasEndpoints, routeSignature, fitZoom]);
   const selectedId = selected?.id;
   const selectedLat = selected?.position.lat;
   const selectedLon = selected?.position.lon;
@@ -162,21 +176,26 @@ const Viewport: React.FC<{
     if (selectedLat !== undefined && selectedLon !== undefined)
       map.panTo([selectedLat, selectedLon], { animate: false });
   }, [map, selectedId, selectedLat, selectedLon]);
+  const fitCourtOnResize = coordinates === courtRing;
   useEffect(() => {
     const observer = new ResizeObserver(() => {
       map.invalidateSize({ pan: false });
+      if (fitCourtOnResize) {
+        map.fitBounds(L.latLngBounds(courtRing), { padding: [16, 22], maxZoom: 22, animate: false });
+      }
     });
     observer.observe(map.getContainer());
     return () => {
       observer.disconnect();
     };
-  }, [map]);
+  }, [map, fitCourtOnResize]);
   return null;
 };
 const MapControls: React.FC<{
   focus: [number, number] | null;
   coordinates: [number, number][];
-}> = ({ focus, coordinates }) => {
+  fitZoom?: number;
+}> = ({ focus, coordinates, fitZoom = 19 }) => {
   const map = useMap();
   const controlsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -221,7 +240,7 @@ const MapControls: React.FC<{
         disabled={coordinates.length === 0}
         onClick={() => {
           if (coordinates.length)
-            map.fitBounds(L.latLngBounds(coordinates), { padding: [55, 75], maxZoom: 19 });
+            map.fitBounds(L.latLngBounds(coordinates), { padding: fitZoom > 19 ? [16, 22] : [55, 75], maxZoom: fitZoom });
         }}
       >
         <Expand size={16} />
@@ -261,123 +280,183 @@ const ObservationMarker: React.FC<{
       map.off('zoomend', synchronizeZoom);
     };
   }, [map]);
-  const points = useMemo(() => {
+  // Sensor modality decides the shape so the map is readable at a glance:
+  // camera candidates are dots, metal candidates are crosses. Shape — not
+  // colour — carries the distinction (P-20.12).
+  const isMetal = detection.classification === 'unresolved_metal';
+  const crossArms = useMemo(() => {
+    if (!isMetal) return null;
     const center = map.project([detection.position.lat, detection.position.lon], zoomLevel);
-    const offsets =
-      detection.classification === 'unconfirmed_visual'
-        ? [
-            [0, -9],
-            [9, 7],
-            [-9, 7],
-          ]
-        : [
-            [0, -9],
-            [9, 0],
-            [0, 9],
-            [-9, 0],
-          ];
-    return offsets.map(([x = 0, y = 0]) =>
-      map.unproject(L.point(center.x + x, center.y + y), zoomLevel),
-    );
-  }, [map, detection.position.lat, detection.position.lon, detection.classification, zoomLevel]);
+    const arm = 9;
+    const toLatLng = (x: number, y: number) =>
+      map.unproject(L.point(center.x + x, center.y + y), zoomLevel);
+    // Two separate arms so the cross reads as a clean '+', not a zigzag.
+    return [
+      [toLatLng(0, -arm), toLatLng(0, arm)],
+      [toLatLng(-arm, 0), toLatLng(arm, 0)],
+    ];
+  }, [map, detection.position.lat, detection.position.lon, isMetal, zoomLevel]);
+  const color = sensorColor(detection);
   return (
-    <Polygon
-      positions={points}
-      bubblingMouseEvents={false}
-      pathOptions={{
-        color: riskColor(detection.riskBand),
-        fillColor: TOKENS.surfaces.background,
-        fillOpacity: 1,
-        weight: 1.6,
-      }}
-      eventHandlers={{ click: onSelect }}
-    >
-      {children}
-    </Polygon>
+    <>
+      {isMetal && crossArms ? (
+        <>
+          {/* Dark underlay for contrast on bright imagery. */}
+          {crossArms.map((arm, index) => (
+            <Polyline
+              key={`under-${index}`}
+              positions={arm}
+              interactive={false}
+              pathOptions={{ color: 'rgb(10, 14, 12)', weight: 6, opacity: 0.9, lineCap: 'round' }}
+            />
+          ))}
+          {crossArms.map((arm, index) => (
+            <Polyline
+              key={`arm-${index}`}
+              positions={arm}
+              bubblingMouseEvents={false}
+              pathOptions={{ color, weight: 3, opacity: 1, lineCap: 'round' }}
+              eventHandlers={{ click: onSelect }}
+            >
+              {index === 0 ? children : null}
+            </Polyline>
+          ))}
+        </>
+      ) : (
+        <CircleMarker
+          center={[detection.position.lat, detection.position.lon]}
+          radius={6}
+          bubblingMouseEvents={false}
+          pathOptions={{
+            color: 'rgb(10, 14, 12)',
+            fillColor: color,
+            fillOpacity: 1,
+            weight: 1.5,
+          }}
+          eventHandlers={{ click: onSelect }}
+        >
+          {children}
+        </CircleMarker>
+      )}
+    </>
   );
 };
 const DetectionPopup: React.FC<{
   detection: Detection;
   visualThreshold: number | null;
   metalThreshold: number | null;
-}> = ({ detection, visualThreshold, metalThreshold }) => (
-  <div className="min-w-[248px] space-y-3">
-    <div className="flex flex-wrap gap-1.5">
-      <ClassificationBadge
-        classification={detection.classification}
-        validationIssue={detection.validationIssue ?? null}
-      />
-      <RiskBadge band={detection.riskBand} score={detection.riskScore} />
-    </div>
-    <strong className="block text-[13px] text-text-primary">
-      {detectionClassLabel(detection)}
-    </strong>
-    {detectionDeviceLabel(detection) && (
-      <p className="text-[11px] text-text-muted">Detected by {detectionDeviceLabel(detection)}</p>
-    )}
-    {sensorConfidenceLabel(detection) && (
-      <p className="text-[11px] text-text-muted">{sensorConfidenceLabel(detection)}</p>
-    )}
-    {detection.targetLocationKnown === false && (
-      <div className="map-image-context-note">
-        <strong>
-          {detection.locationSource === 'aircraft_gps_at_capture'
-            ? 'Aircraft position at capture'
-            : 'Image context only'}
+}> = ({ detection, visualThreshold, metalThreshold }) => {
+  const isMetal = detection.classification === 'unresolved_metal';
+  const isCamera = detection.classification === 'unconfirmed_visual';
+  const simulated = detection.locationSource === 'simulated_aircraft_position';
+  const observed = detection.lastObservedAt
+    ? new Date(detection.lastObservedAt).toLocaleString()
+    : ABSENT;
+  return (
+    <div className="min-w-[248px] space-y-3">
+      <div className="flex flex-wrap gap-1.5">
+        <ClassificationBadge
+          classification={detection.classification}
+          validationIssue={detection.validationIssue ?? null}
+        />
+        <RiskBadge band={detection.riskBand} score={detection.riskScore} />
+      </div>
+      <div>
+        <strong className="block text-[14px] text-text-primary">
+          {detectionClassLabel(detection)}
         </strong>
-        <p>
-          {detection.locationSource === 'aircraft_gps_at_capture'
-            ? 'Timestamp matched to Pixhawk telemetry. Exact ground target position is unknown.'
-            : (detection.confirmationSource ??
-              'This point locates the image. The detected target has not been localized.')}
+        <p className="mt-0.5 text-[11px] text-text-muted">
+          {simulated ? courtSymbols[courtKind[detection.classification]].label : isMetal ? 'Metal detector hit' : isCamera ? 'Camera detection' : 'Observation'} ·{' '}
+          {observed}
         </p>
       </div>
-    )}
-    <div className="break-all font-mono text-[10px] text-text-muted">
-      <p>ID {detectionLabel(detection)}</p>
-      <p>Record {detection.sourceRecordId ?? ABSENT}</p>
-      <p>Mission {detection.sessionId}</p>
-      <p>Collection {detection.sourceType ?? ABSENT}</p>
-      <p>
-        {detection.targetLocationKnown === false ? 'Image location (target not localized)' : 'GPS'}{' '}
-        {detection.position.lat}, {detection.position.lon}
-      </p>
-      <p>{altitudeText(detection.position)}</p>
-      {detection.targetLocationKnown !== false && (
-        <p>CEP95 {fmtUncertainty(detection.localizationUncertaintyM)}</p>
+      {simulated && (detection.thumbnailUrl ? (
+        <figure className="court-popup-frame">
+          <a href={detection.thumbnailUrl} target="_blank" rel="noreferrer" aria-label="Open linked court photo">
+            <img src={detection.thumbnailUrl} alt={isMetal ? 'Court surface, metal-only reference' : 'Annotated printed practice target'} />
+          </a>
+          <figcaption>{detection.sourceId} · Linked reference photo · Capture time unknown</figcaption>
+        </figure>
+      ) : <p className="text-[11px] text-text-muted">No photo linked to this observation.</p>)}
+      {sensorConfidenceLabel(detection) && (
+        <p className="text-[12px] font-medium text-text-primary">
+          {sensorConfidenceLabel(detection)}
+        </p>
       )}
-      <p>Observed {detection.lastObservedAt || ABSENT}</p>
-      <p>Stored status {detection.sourceStatus ?? ABSENT}</p>
-      <p>Sensor device {detectionDeviceLabel(detection) ?? ABSENT}</p>
-      <p>{sensorConfidenceLabel(detection) ?? `Sensor confidence ${ABSENT}`}</p>
-      <p>YOLO confidence {detection.bestVisualConfidence ?? ABSENT}</p>
-      <p>
-        Metal detected:{' '}
-        {detection.metalDetected == null ? ABSENT : detection.metalDetected ? 'Yes' : 'No'}
-      </p>
-      <p>Metal signal {detection.bestMetalSignalNorm ?? ABSENT}</p>
-      <p>
-        Risk band {detection.riskBand?.toUpperCase() ?? ABSENT} · Risk score{' '}
-        {detection.riskScore ?? ABSENT}
-      </p>
+      {detection.targetLocationKnown === false && (
+        <div className="map-image-context-note">
+          <strong>
+            {simulated ? 'Simulated aircraft position' : detection.locationSource === 'aircraft_gps_at_capture'
+              ? 'Aircraft position at capture'
+              : 'Image context only'}
+          </strong>
+          <p>
+            {simulated ? 'This marker shows the aircraft position at the event time in the court dataset.' : detection.locationSource === 'aircraft_gps_at_capture'
+              ? 'Timestamp matched to Pixhawk telemetry. Exact ground target position is unknown.'
+              : (detection.confirmationSource ??
+                'This point locates the image. The detected target has not been localized.')}
+          </p>
+        </div>
+      )}
+      <dl className="map-popup-facts">
+        <div>
+          <dt>Position</dt>
+          <dd>
+            {detection.position.lat.toFixed(6)}, {detection.position.lon.toFixed(6)}
+          </dd>
+        </div>
+        <div>
+          <dt>Altitude</dt>
+          <dd>{altitudeText(detection.position)}</dd>
+        </div>
+        {detection.bestVisualConfidence != null && (
+          <div>
+            <dt>YOLO confidence</dt>
+            <dd>{(detection.bestVisualConfidence * 100).toFixed(1)}%</dd>
+          </div>
+        )}
+        {detection.bestMetalSignalNorm != null && (
+          <div>
+            <dt>Metal signal</dt>
+            <dd>{detection.bestMetalSignalNorm}</dd>
+          </div>
+        )}
+        {detection.metalDetected != null && (
+          <div>
+            <dt>Metal detected</dt>
+            <dd>{detection.metalDetected ? 'Yes' : 'No'}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Status</dt>
+          <dd>{detection.sourceStatus ?? ABSENT}</dd>
+        </div>
+        <div>
+          <dt>Record</dt>
+          <dd className="break-all">{detection.sourceRecordId ?? detectionLabel(detection)}</dd>
+        </div>
+      </dl>
+      {detection.validationIssue && (
+        <p className="text-[11px] text-warning">{detection.validationIssue}</p>
+      )}
+      <ConfidenceLedger
+        visualConfidence={detection.bestVisualConfidence}
+        metalSignalNorm={detection.bestMetalSignalNorm}
+        visualThreshold={visualThreshold}
+        metalThreshold={metalThreshold}
+        corroborationCount={detection.corroborationCount}
+        compact
+      />
     </div>
-    {detection.validationIssue && (
-      <p className="text-[11px] text-warning">{detection.validationIssue}</p>
-    )}
-    <ConfidenceLedger
-      visualConfidence={detection.bestVisualConfidence}
-      metalSignalNorm={detection.bestMetalSignalNorm}
-      visualThreshold={visualThreshold}
-      metalThreshold={metalThreshold}
-      corroborationCount={detection.corroborationCount}
-      compact
-    />
-  </div>
-);
+  );
+};
 
 export const TacticalMap: React.FC<TacticalMapProps> = ({
   center = [0, 0],
   zoom = 17,
+  courtView = false,
+  observationHeat = false,
+  courtRoute,
   detections = [],
   trackPoints = [],
   currentDronePoint,
@@ -393,6 +472,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   reticle = true,
   className = '',
 }) => {
+  const courtRenderer = useMemo(() => L.svg({ padding: 0.5 }), []);
   const canvasRenderer = useMemo(() => L.canvas({ padding: 0.5 }), []);
   const layers = useUIStore((s) => s.layers);
   const toggleLayer = useUIStore((s) => s.toggleLayer);
@@ -473,6 +553,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
   const selected = validDetections.find((d) => d.id === selectedDetectionId);
   const geometrySession =
     currentDronePoint?.sessionId ?? trackPoints[0]?.sessionId ?? detections[0]?.sessionId ?? 'none';
+  const courtMap = courtView || geometrySession === court.missionId;
   return (
     <section
       className={`survey-map ${reticle ? 'survey-map--reticle' : ''} ${onPickPoint ? 'survey-map--picking' : ''} ${className}`}
@@ -523,12 +604,12 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
       <div className="survey-map-canvas">
         <MapContainer
           center={initialCenter}
-          zoom={allCoords.length ? zoom : 2}
+          zoom={courtMap ? 21 : allCoords.length ? zoom : 2}
           scrollWheelZoom
           zoomControl={false}
           zoomAnimation={false}
           preferCanvas
-          renderer={canvasRenderer}
+          renderer={courtMap ? courtRenderer : canvasRenderer}
           zoomSnap={0.5}
           zoomDelta={0.5}
           attributionControl
@@ -537,15 +618,30 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
           <BasemapLayer key={basemap} mode={basemap} />
           <ScaleBar />
           <Viewport
-            key={geometrySession}
-            coordinates={autoFitCoords}
+            key={courtMap ? court.missionId : geometrySession}
+            coordinates={courtMap && !onPickPoint && !routeResult ? courtRing : autoFitCoords}
+            fitZoom={courtMap ? 22 : 19}
             hasDetections={validDetections.length > 0}
             hasTrack={validTrack.length > 1}
             hasEndpoints={onPickPoint === undefined && start !== null && end !== null}
             routeSignature={routeSignature}
             selected={selected}
           />
-          <MapControls focus={dronePos} coordinates={allCoords} />
+          <MapControls focus={dronePos} coordinates={courtMap ? courtRing : allCoords} fitZoom={courtMap ? 22 : 19} />
+          {observationHeat && visibleDetections.map(row => (
+            <Marker key={'heat-' + row.id} position={[row.position.lat, row.position.lon]}
+              interactive={false} keyboard={false} zIndexOffset={-900} opacity={0.9}
+              icon={L.divIcon({className: 'court-heat heat-' + row.riskBand,
+                iconSize: [86, 86], iconAnchor: [43, 43]})} />
+          ))}
+          {courtMap && <Polyline positions={courtOutline} interactive={false}
+            pathOptions={{ color: '#f5f2d5', weight: 1, opacity: 0.7 }} />}
+          {courtRoute && courtRoute.length > 1 && (
+            <Polyline className="court-route-preview" renderer={courtRenderer} positions={courtRoute.map(p => [p.position.lat, p.position.lon])}
+              smoothFactor={0.3} interactive={false}
+              pathOptions={{ color: '#9deeff', weight: 2.7,
+                opacity: .95, dashArray: '7 6', lineCap: 'round' }} />
+          )}
           {onPickPoint && <ClickCapture onPick={onPickPoint} />}
           {start && (
             <Marker position={[start.lat, start.lon]} icon={endpointIcon('A')}>
@@ -566,15 +662,17 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
               <>
                 <Polyline
                   positions={trackCoords}
-                  pathOptions={{ color: TOKENS.surfaces.background, weight: 6, opacity: 1 }}
+                  smoothFactor={0.3} interactive={false}
+                  pathOptions={{ color: TOKENS.surfaces.background, weight: 3.1, opacity: .44 }}
                 />
                 <Polyline
                   positions={trackCoords}
+                  smoothFactor={0.3} interactive={false}
                   pathOptions={{
-                    color: TOKENS.accent.primary,
+                    color: courtMap ? '#d4e9dc' : TOKENS.accent.primary,
                     weight: 1.8,
                     opacity: 0.8,
-                    lineCap: 'square',
+                    lineCap: 'round',
                   }}
                 />
                 <CircleMarker
@@ -587,7 +685,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                     weight: 1.5,
                   }}
                 >
-                  <Tooltip direction="bottom" permanent className="map-point-label">
+                  <Tooltip direction="bottom" permanent={!courtMap} className="map-point-label">
                     Flight start
                   </Tooltip>
                 </CircleMarker>
@@ -602,7 +700,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                     weight: 1.5,
                   }}
                 >
-                  <Tooltip direction="top" permanent className="map-point-label">
+                  <Tooltip direction="top" permanent={!courtMap} className="map-point-label">
                     Flight end
                   </Tooltip>
                 </CircleMarker>
@@ -610,15 +708,24 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             )}
           </LayerGroup>
           {routeCoords.length > 1 && (
-            <Polyline
-              positions={routeCoords}
-              pathOptions={{
-                color: TOKENS.text.primary,
-                weight: 3,
-                opacity: 0.95,
-                dashArray: '7, 6',
-              }}
-            />
+            <>
+              <Polyline
+                positions={routeCoords}
+                pathOptions={{
+                  color: TOKENS.surfaces.background,
+                  weight: 6,
+                  opacity: 0.9,
+                }}
+              />
+              <Polyline
+                positions={routeCoords}
+                pathOptions={{
+                  color: TOKENS.status.ok,
+                  weight: 3,
+                  opacity: 1,
+                }}
+              />
+            </>
           )}
           <LayerGroup>
             {layers.riskHeatmap &&
@@ -654,7 +761,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                   const { classification } = detection;
                   const color = riskColor(detection.riskBand);
                   const popup = (
-                    <Popup>
+                    <Popup maxHeight={Math.min(475, Math.round(window.innerHeight * 0.52))}>
                       <DetectionPopup
                         detection={detection}
                         visualThreshold={visualThreshold}
@@ -662,11 +769,26 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                       />
                     </Popup>
                   );
+                  if (detection.sessionId === court.missionId) {
+                    const kind = courtKind[classification];
+                    const name = courtSymbols[kind].label;
+                    return (
+                      <Marker key={detection.id} position={at} icon={courtIcons[kind]}
+                        title={`${name} · ${detectionLabel(detection)}`}
+                        zIndexOffset={detection.id === selectedDetectionId ? 450 : 200}
+                        eventHandlers={{ click: () => onSelectDetection?.(detection) }}>
+                        {popup}
+                        <Tooltip direction="top" offset={[0, -7]} className="map-point-label">
+                          {name} · {detectionLabel(detection)}
+                        </Tooltip>
+                      </Marker>
+                    );
+                  }
                   const label = (
                     <Tooltip
                       direction="right"
                       offset={[10, 0]}
-                      permanent
+                      permanent={!courtMap}
                       className={`map-point-label ${detection.id === selectedDetectionId ? 'is-selected' : ''}`}
                     >
                       {detectionLabel(detection)}
@@ -706,20 +828,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
                           }}
                         />
                       )}
-                      {detection.targetLocationKnown === false ? (
-                        <Marker
-                          position={at}
-                          icon={imageLocationIcon()}
-                          eventHandlers={{
-                            click: () => {
-                              onSelectDetection?.(detection);
-                            },
-                          }}
-                        >
-                          {popup}
-                          {label}
-                        </Marker>
-                      ) : classification === 'confirmed' ? (
+                      {classification === 'confirmed' ? (
                         <CircleMarker
                           center={at}
                           radius={7}
@@ -822,6 +931,18 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
         </div>
       </div>
       <div className="survey-map-footer">
+        {courtMap ? (
+          <div className="map-legend court-legend" aria-label="Detection symbols">
+            {(Object.keys(courtSymbols) as CourtKind[]).map(kind => (
+              <span key={kind}>
+                <i aria-hidden="true" dangerouslySetInnerHTML={{ __html: courtGlyph(kind) }} />
+                {courtSymbols[kind].label}
+              </span>
+            ))}
+            {observationHeat ? <span>Observation intensity · ground unassessed</span> : courtRoute === undefined ? <span><i className="map-line-key flight" />Survey track</span>
+              : courtRoute.length > 1 && <span><i className="court-route-key" />Predefined flight route</span>}
+          </div>
+        ) : (
         <div className="map-legend">
           <span>
             <i className="map-dot high" />
@@ -835,12 +956,9 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             <i className="map-dot low" />
             Low risk
           </span>
-          <span>● Stored confirmed</span>
-          <span>△ Visual detection</span>
-          <span>◇ Unresolved metal</span>
-          <span>
-            <i className="map-image-context-key">IMG</i> Image location · target not localized
-          </span>
+          <span>⬤ Stored confirmed</span>
+          <span>● Camera detection</span>
+          <span>✚ Metal detection</span>
           <span>
             <i className="map-line-key flight" /> Flight start/end
           </span>
@@ -848,6 +966,7 @@ export const TacticalMap: React.FC<TacticalMapProps> = ({
             <i className="map-line-key route" /> Route A/B · advisory
           </span>
         </div>
+        )}
         <span className="map-footnote">
           {visibleDetections.length} visible / {validDetections.length} valid GPS
         </span>

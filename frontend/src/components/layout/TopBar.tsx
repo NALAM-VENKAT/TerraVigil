@@ -77,7 +77,7 @@ export function TopBar() {
             </option>
             {sessions.map((session) => (
               <option key={session.id} value={session.id}>
-                {session.id} · {session.siteName}
+                {session.id === 'TV-COURT-DEMO' ? 'KMIT basketball court' : `${session.id} · ${session.siteName}`}
               </option>
             ))}
           </select>

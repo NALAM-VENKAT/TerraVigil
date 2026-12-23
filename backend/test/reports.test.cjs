@@ -359,3 +359,16 @@ test('production reports reject explicitly simulated sources and hide old sample
     assert.equal((await fetch(base + '/api/reports/' + id)).status, 404);
   });
 });
+
+test('requested fallback publishes a labelled factual edition when Gemini is unavailable', async () => {
+  const ragService = { prepare: async () => {}, ask: async () => {
+    throw Object.assign(new Error('Gemini quota reached.'), {status:429, code:'GEMINI_RATE_LIMITED'});
+  }};
+  await withServer({ ragService }, async ({ post }) => {
+    const { status, body } = await post({ sessionId:'M1', includeAi:true, allowFactualFallback:true });
+    assert.equal(status, 201);
+    assert.equal(body.generationMode, 'factual');
+    assert.equal(body.narrative, null);
+    assert.match(body.narrativeError, /quota/);
+  });
+});

@@ -1,3 +1,4 @@
+import court from '../config/courtReplay.json';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 
@@ -9,7 +10,7 @@ export function useReports() {
     queryFn: async () =>
       (await api.getReports()).filter(
         (report) =>
-          report.synthetic !== true &&
+          (report.synthetic !== true || report.sessionId === court.missionId) &&
           !['SAMPLE-TV001', 'TV-TELEMETRY-DEMO'].includes(report.sessionId),
       ),
   });

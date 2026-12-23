@@ -9,6 +9,10 @@ const DEPLOYMENT = Object.freeze({
   provenance: 'Project hardware specified by the team; this is not a device health measurement.'
 });
 
+function isCourtReplay(sessionId) {
+  return process.env.TERRAVIGIL_COURT_REPLAY === 'true' && sessionId === 'TV-COURT-DEMO';
+}
+
 function isPractice(row) {
   return row?.synthetic === true || row?.sample === true || row?.isSample === true ||
     row?.provenance?.synthetic === true ||
@@ -20,7 +24,7 @@ function isPractice(row) {
 async function removePracticeData(db) {
   const flagged = await db.collection('missions').find({}).toArray();
   const ids = [...new Set([...PRACTICE_MISSIONS, ...flagged.filter(isPractice).map(row => row.mission_id)])].filter(Boolean);
-  const query = { $or: [
+  const query = { mission_id: { $ne: 'TV-COURT-DEMO' }, sessionId: { $ne: 'TV-COURT-DEMO' }, $or: [
     { mission_id: { $in: ids } }, { sessionId: { $in: ids } },
     { sample: true }, { synthetic: true }, { isSample: true }, { 'provenance.synthetic': true }
   ] };
@@ -31,4 +35,4 @@ async function removePracticeData(db) {
   return db;
 }
 
-module.exports = { PRACTICE_MISSIONS, DEPLOYMENT, isPractice, removePracticeData };
+module.exports = { PRACTICE_MISSIONS, DEPLOYMENT, isCourtReplay, isPractice, removePracticeData };

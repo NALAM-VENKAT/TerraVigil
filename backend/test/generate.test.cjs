@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { generateAnswer, buildPrompt, FALLBACK, classifyProviderError } = require('../rag/generate');
+const { generateAnswer, buildPrompt, FALLBACK, classifyProviderError, defaultCallModel } = require('../rag/generate');
 const { chunkDocuments } = require('../rag/chunk');
 
 test('a retrieved risk projection supplies complete exact record facts and totals to generation', async () => {
@@ -83,4 +83,18 @@ test('Gemini transport sends a real generation request and exposes no key in its
   assert.equal(answer, 'Answer [1]');
   assert.equal(getGenerationStatus().ready, true);
   assert.ok(!JSON.stringify(getGenerationStatus()).includes('private-key'));
+});
+
+test('Gemini recovers from a short provider retry without issuing a second edition', async t => {
+  const original = global.fetch;
+  t.after(() => { global.fetch = original; });
+  let calls = 0;
+  global.fetch = async () => {
+    calls++;
+    if (calls === 1) return new Response(null, { status: 502, headers: { 'Retry-After': '0' } });
+    return Response.json({ candidates: [{ content: { parts: [{ text: 'Recovered' }] } }] });
+  };
+  const result = await defaultCallModel('summarize', { config: { geminiKey:'stub', geminiModel:'test', generationTimeoutMs:1000 } });
+  assert.equal(result, 'Recovered');
+  assert.equal(calls, 2);
 });

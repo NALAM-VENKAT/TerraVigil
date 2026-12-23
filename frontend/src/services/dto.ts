@@ -166,6 +166,7 @@ export interface DetectionClassDto {
 }
 
 export interface ReportItemDto {
+  court?: import('../domain/types').CourtReportSummary;
   id?: string;
   reportNumber?: number;
   sessionId?: string;
@@ -175,6 +176,7 @@ export interface ReportItemDto {
   formulaVersion?: string;
   contentHash?: string;
   downloadUrl?: string | null;
+  photosDownloadUrl?: string;
   csvDownloadUrl?: string | null;
   generationMode?: string;
   narrative?: string | null;

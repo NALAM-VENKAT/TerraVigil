@@ -83,6 +83,10 @@ export interface TrackPoint {
   hdop: number | null;
   satellites: number | null;
   batteryPercent: number | null;
+  /** Live Pixhawk CSV fields surfaced by the firebase telemetry bridge. */
+  batteryVoltageV?: number | null;
+  flightMode?: string | null;
+  armed?: boolean | null;
   linkQualityPercent: number | null; // telemetry radio RSSI, reported by the link
   pass: PassKind | null; // derived from altitude band
   achievedFps: number | null;
@@ -308,7 +312,17 @@ export interface DetectionClass {
 // ── Reports ─────────────────────────────────────────────
 export type ReportStatus = 'generating' | 'ready' | 'failed';
 
+export interface CourtReportSummary {
+  start: string;
+  end: string;
+  status: string;
+  photoCount: number;
+  observations: { id: string; sensor: string; time: string; lat: number; lon: number;
+    camera: number | null; metal: number | null; photo: boolean }[];
+}
+
 export interface ReportItem {
+  court?: CourtReportSummary;
   id: Ulid;
   reportNumber: number;
   sessionId: Ulid;
@@ -318,6 +332,7 @@ export interface ReportItem {
   formulaVersion: string;
   contentHash: string;
   downloadUrl?: string;
+  photosDownloadUrl?: string;
   csvDownloadUrl?: string;
   generationMode?: 'factual' | 'rag';
   narrative?: string | null;

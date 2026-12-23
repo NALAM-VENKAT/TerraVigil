@@ -76,6 +76,7 @@ export const ReportsPage: React.FC = () => {
       setGenerationNotice(
         isDemo
           ? 'Demo snapshot created. This records example metadata; a connected report service is required for PDF generation.'
+          : report.narrativeError ? report.narrativeError
           : report.status === 'ready'
             ? `Edition ${String(report.reportNumber)} is ready. PDF and CSV preserve the same source snapshot.`
             : 'Report generation requested. Its status will appear in the archive.',
@@ -128,8 +129,7 @@ export const ReportsPage: React.FC = () => {
       />
       {!isDemo && (
         <p className="ev-form-help">
-          Factual editions use stored records. AI narrative adds grounded generation and requires a
-          configured embedding model and Gemini.
+          Choose Gemini to add a cited mission narrative. If Gemini is unavailable, the app saves the factual edition and shows the reason.
         </p>
       )}
       <div className="ev-report-intro">
@@ -311,6 +311,10 @@ export const ReportsPage: React.FC = () => {
                     label="Aircraft / controller"
                     value={`${selected.hardware?.aircraft ?? ABSENT} / ${selected.hardware?.flightController ?? ABSENT}`}
                   />
+                  {selected.court ? <>
+                    <KeyValueRow label="Mission window (UTC)" value={selected.court.start.slice(0, 10) + ' · ' + selected.court.start.slice(11, 19) + ' – ' + selected.court.end.slice(11, 19)} />
+                    <KeyValueRow label="Observations / linked photos" value={selected.court.observations.length + ' / ' + selected.court.photoCount} />
+                  </> : <>
                   <KeyValueRow
                     label="Firebase records / mapped"
                     value={`${fmtCount(selected.recordCounts?.firebaseEvents)} / ${fmtCount(selected.recordCounts?.firebaseMatched)}`}
@@ -341,7 +345,18 @@ export const ReportsPage: React.FC = () => {
                     value={fmtArea(selected.summary.dualSweptAreaM2)}
                     mono
                   />
+                  </>}
                 </dl>
+                {selected.court && <details className="ev-report-sources">
+                  <summary>Observation coordinates · {selected.court.observations.length} records</summary>
+                  <p>Simulated aircraft GPS · WGS84 · UTC</p>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{width:'100%', textAlign:'left', fontVariantNumeric:'tabular-nums'}}>
+                      <thead><tr>{['Event', 'Time', 'Latitude', 'Longitude'].map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
+                      <tbody>{selected.court.observations.map(row => <tr key={row.id}><td>{row.id}</td><td>{row.time.slice(11,23)}</td><td>{row.lat.toFixed(8)}</td><td>{row.lon.toFixed(8)}</td></tr>)}</tbody>
+                    </table>
+                  </div>
+                </details>}
                 {selected.recordCounts &&
                   ((selected.recordCounts.imageInferenceRuns ?? 0) > 0 ||
                     (selected.recordCounts.imagePredictions ?? 0) > 0) && (
@@ -414,7 +429,7 @@ export const ReportsPage: React.FC = () => {
                     Numbered AI references are unavailable for this edition.
                   </p>
                 )}
-                {!!selected.sources?.length && (
+                {!selected.court && !!selected.sources?.length && (
                   <details className="ev-report-sources" aria-label={sourceListLabel}>
                     <summary>
                       {sourceListLabel} · {selected.sources.length}
@@ -469,8 +484,12 @@ export const ReportsPage: React.FC = () => {
                   ? 'PDF requires connected service'
                   : !selected.downloadUrl
                     ? 'PDF not available yet'
-                    : 'Download survey PDF'}
+                    : selected.court ? 'Download primary PDF' : 'Download survey PDF'}
               </Button>
+              {selected.photosDownloadUrl && !isDemo && <Button className="w-full" icon={<Download size={16} />}
+                onClick={() => { const url = apiAssetUrl(selected.photosDownloadUrl); if (url) window.open(url, '_blank', 'noopener,noreferrer'); }}>
+                {selected.court ? 'Download secondary photo PDF' : 'Download photo PDF'}
+              </Button>}
               {!isDemo && (
                 <Button
                   className="w-full"

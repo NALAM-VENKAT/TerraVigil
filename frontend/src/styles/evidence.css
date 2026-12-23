@@ -1879,3 +1879,5 @@
   font-size: 10px;
   overflow-wrap: anywhere;
 }
+
+.ev-court-caption { display: grid; gap: 5px; padding: 14px 20px; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
