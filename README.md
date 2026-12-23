@@ -29,6 +29,12 @@ Real footage of the TerraVigil drone flying at the KMIT basketball court. Select
 
 <p align="center"><img src="docs/media/flight.gif" alt="Clip from the 28 November flight" width="640"></p>
 
+## How detection was tested
+
+The flights and the detection tests were done separately. Because of time limits, no detections were recorded during flight. For the detection tests, the drone was held at a set height over practice targets while the onboard sensors read them.
+
+The court map in the dashboard screenshots is a **simulation**: its positions, times and readings were generated for demonstration and are not the results of those tests. Recording detections with GPS during a real flight is the next step.
+
 ## Hardware
 
 | Jetson Nano on board | Search coil | Airframe |
