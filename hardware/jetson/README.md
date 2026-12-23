@@ -25,11 +25,14 @@
 | Metal | Calibration readings | 50, with no metal nearby |
 | Metal | Detect / clear change | 0.05 V / 0.04 V |
 
+## Arduino to Jetson
+
+The [Arduino sketch](../metal-detector/ads1115_reader/ads1115_reader.ino) sends five comma-separated values: `time_ms,raw_adc,voltage,min_voltage,max_voltage`. The Jetson script uses two of them, `raw_adc` and `voltage`, and sends its own record to Firebase when the voltage changes. The line-reading step was rewritten from the team's description and tested with sample lines, not on hardware.
+
 ## Known gaps
 
 These are the versions the team could recover. The hardware was not available to check them.
 
-- **The Arduino sketch and `metal_detection.py` do not match.** The [sketch](../metal-detector/ads1115_reader/ads1115_reader.ino) sends five comma-separated values; the script expects `raw voltage` separated by a space. As they are, the script would not get past calibration.
 - The camera script sends only the photo path and time, not the device name or confidence score.
 - The camera script saves a photo when the model finds any of its classes, not only mines.
 - The metal script also sends a `NO_METAL` record when metal is removed. The ground station currently counts every metal record as a detection.

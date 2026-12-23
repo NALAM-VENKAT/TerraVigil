@@ -292,7 +292,7 @@ The file that does not load, `test_capture_pipeline.py`, expects an older versio
 - Testing used printed pictures on a flat court, not soil, vegetation or buried objects.
 - The camera cannot see buried mines.
 - A camera score between 0.60 and 0.70 passes the first fusion filter but is still not confirmed.
-- The recovered Arduino sketch and Jetson metal script do not match each other ([details](hardware/jetson/README.md#known-gaps)).
+- The onboard code has not been re-run on hardware since it was added here ([details](hardware/jetson/README.md)).
 - The ground station counts "metal removed" records as metal detections.
 - No cost comparison has been measured.
 

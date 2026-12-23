@@ -99,17 +99,18 @@ def read_sensor():
         if not line:
             return None
 
-        # Expected Arduino output:
-        # 1250 0.0781 V
+        # The Arduino sends five values:
+        # time_ms,raw_adc,voltage,min_voltage,max_voltage
+        # Only the raw ADC value and the voltage are used.
 
-        parts = line.split()
+        parts = line.split(",")
 
-        if len(parts) < 2:
+        if len(parts) != 5:
             return None
 
-        raw_value = int(parts[0])
+        raw_value = int(parts[1])
 
-        voltage = float(parts[1].replace("V", ""))
+        voltage = float(parts[2])
 
         return raw_value, voltage
 
