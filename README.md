@@ -310,6 +310,8 @@ The file that does not load, `test_capture_pipeline.py`, expects an older versio
 
 Read [our paper (PDF)](paper/TerraVigil-paper.pdf), or see the [paper folder](paper) for its source and submission checklist.
 
+An AI-generated [research report](research-report) on our draft paper is also included.
+
 ## References
 
 - Heuschmid et al. (2025), research on drone thermal imaging for landmine detection, our base paper. DOI [10.1109/ACCESS.2025.3572196](https://doi.org/10.1109/ACCESS.2025.3572196)
