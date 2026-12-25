@@ -44,7 +44,7 @@ TerraVigil addresses two problems:
 
 ![Designed data flow.](../docs/architecture.svg)
 
-**On the UAV.** A ZD550 quadcopter carries a Pixhawk 2.4.8 flight controller with GPS. An NVIDIA Jetson Nano reads a Raspberry Pi Camera Module 2 and runs a YOLOv8n detector [@ultralytics_yolov8], sending the path and time of saved images to Firebase Realtime Database. For metal sensing, an Arduino Uno reads an ADS1115 analog-to-digital converter and streams values over USB to the Jetson Nano, which compares the voltage with a calibrated baseline and records changes.
+**On the UAV.** A ZD550 quadcopter carries a Pixhawk 2.4.8 flight controller with GPS. An NVIDIA Jetson Nano reads a Raspberry Pi Camera Module 2 and runs a YOLOv8n detector [@ultralytics_yolov8], sending the path and time of saved images to Firebase Realtime Database. For metal sensing, an Arduino Uno reads an ADS1115 analog-to-digital converter and streams values over USB to the Jetson Nano, which compares the voltage with a calibrated baseline and records changes. The final onboard code applied a 10-second wait between repeated records; the recovered scripts in the repository do not include it.
 
 **At the ground station.** Mission Planner logs telemetry to a CSV file. A read-only Python bridge matches each reading to the nearest valid GPS sample within two seconds. A Node.js and Express service stores records and applies the dual check, and a React dashboard shows a map, a detection register, and PDF and CSV reports saved as frozen editions.
 
@@ -67,7 +67,7 @@ TerraVigil addresses two problems:
 # Limitations
 
 - No field trial, and no test on soil, vegetation or buried objects.
-- Metal detection used a short-range module (about 1 to 2 cm), which cannot sense objects from flying height. A search coil detector was started but not finished.
+- Metal detection tests used a short-range module (about 1 to 2 cm). A search coil of 18 turns of enamelled copper wire reached about 12 cm in a range check, with a working estimate of 10 to 20 cm, but was not mounted on the UAV. Its range has not been validated across materials, depths or soils.
 - The onboard scripts in the repository were recovered after the project ended and have not been re-run on hardware.
 - The ground station counts the record sent when metal is removed as a further metal detection.
 - Camera and position timing accuracy, onboard performance and system cost were not measured.

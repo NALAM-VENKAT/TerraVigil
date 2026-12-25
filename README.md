@@ -59,7 +59,7 @@ The countries that carry this burden often cannot afford specialised survey equi
 | --- | --- |
 | Drone | Built and flown ([videos](#flight-tests)) |
 | Camera detection | Tested on printed pictures of a mine, with the drone held at a set height |
-| Metal detection | Done with a small short-range module (about 1 to 2 cm). The larger search coil detector was not finished |
+| Metal detection | Done with a small short-range module (about 1 to 2 cm). An 18-turn copper search coil reached about 12 cm in our range check, but was not mounted on the drone |
 | Ground station and dashboard | Built and running |
 | Dual-check logic | Implemented and covered by software tests |
 | Not done | Detections with GPS recorded during flight, and any field trial |
@@ -289,7 +289,7 @@ The file that does not load, `test_capture_pipeline.py`, expects an older versio
 ## Limitations
 
 - Map points show where the **drone** was, not where an object lies on the ground.
-- A 1 to 2 cm metal detector cannot sense anything from flying height.
+- Neither the short-range module (1 to 2 cm) nor the search coil (about 12 cm) can sense metal from normal flying height.
 - No detection was recorded together with GPS during a real flight.
 - Testing used printed pictures on a flat court, not soil, vegetation or buried objects.
 - The camera cannot see buried mines.
@@ -300,7 +300,7 @@ The file that does not load, `test_capture_pipeline.py`, expects an older versio
 
 ## Future work
 
-- A longer-range metal detector that works from a safe height
+- Mounting the search coil on the drone, and extending its range to work from a safe height
 - Recording detections and GPS in the same flight
 - Real trial data on different ground, with inert training targets
 - A thermal camera for conditions where normal cameras struggle

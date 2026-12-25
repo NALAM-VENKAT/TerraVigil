@@ -31,6 +31,8 @@ The [Arduino sketch](../metal-detector/ads1115_reader/ads1115_reader.ino) sends 
 
 ## Known gaps
 
+- The team's final code waited 10 seconds between repeated records. The scripts recovered here do not: the camera script waits 2 seconds and the metal script has no wait.
+
 These are the versions the team could recover. The hardware was not available to check them.
 
 - The camera script sends only the photo path and time, not the device name or confidence score.
